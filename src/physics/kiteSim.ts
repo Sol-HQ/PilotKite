@@ -322,6 +322,7 @@ export class KiteSimulation {
   private recentHighAirspeed = 0;
   private recentHighAirspeedTimer = 0;
   private snapStallCooldown = 0;
+  private snapStallHoldTimer = 0;
   private axelSpinAccum = 0;
   private halfAxelAwarded = false;
   private axelAwarded = false;
@@ -994,6 +995,7 @@ export class KiteSimulation {
     this.recentHighAirspeed = 0;
     this.recentHighAirspeedTimer = 0;
     this.snapStallCooldown = 0;
+    this.snapStallHoldTimer = 0;
     this.axelSpinAccum = 0;
     this.halfAxelAwarded = false;
     this.axelAwarded = false;
@@ -1024,6 +1026,8 @@ export class KiteSimulation {
   public startAxel(dir: -1 | 1): void {
     if (this.kiteStatus !== 'flying' && this.kiteStatus !== 'stalled') return;
     if (this.axelState === 'spinning') return;
+    // Real axels start from a dead stall with one wing slightly back, then a sharp pop + slack.
+    // Set up that stall posture before the flat spin so the kite floats instead of flying through it.
     this.axelState = 'spinning';
     this.axelDir = dir;
     this.axelProgressRad = 0;
@@ -1035,9 +1039,13 @@ export class KiteSimulation {
     this.turtleAssistTimer = 0;
     this.fadeAssistTimer = 0;
     this.fadeAge = 0;
-    this.slackAmount = Math.max(this.slackAmount, 0.56);
+    this.snapStallHoldTimer = 0;
+    this.slackAmount = Math.max(this.slackAmount, 0.62);
+    this.airspeed = Math.min(this.airspeed, 3.2);
+    this.pitchTipRad = THREE.MathUtils.lerp(this.pitchTipRad, Math.PI * 0.42, 0.55);
+    this.pitchTipVel = 0;
     this.flatSpinRad = 0;
-    this.flatSpinVel = dir * 6.8;
+    this.flatSpinVel = dir * 6.2;
     this.axelSpinAccum = 0;
     this.axelAwarded = false;
     this.halfAxelAwarded = false;
@@ -1061,9 +1069,10 @@ export class KiteSimulation {
     this.turtleState = 'active';
     this.turtleAge = 0;
     this.turtleRecoverTimer = 0;
-    this.turtleAssistTimer = 3.2;
+    this.turtleAssistTimer = 4.2;
     this.flatSpinVel = 0;
     this.slackAmount = Math.max(this.slackAmount, 0.50);
+    this.pitchTipVel = THREE.MathUtils.lerp(this.pitchTipVel, -3.5, 0.6);
   }
 
   public recoverFromTurtle(): void {
@@ -1529,10 +1538,12 @@ export class KiteSimulation {
         this.turtleState = 'none';
         this.turtleAssistTimer = 0;
         this.turtleAge = 0;
-        this.fadeAssistTimer = 1.8;
+        // Fade = belly up, nose toward pilot (~ -π). Enter via slack pancake, then settle inverted.
+        this.fadeAssistTimer = 3.4;
         this.fadeAge = 0;
         this.flatSpinVel = 0;
-        this.slackAmount = Math.max(this.slackAmount, 0.48);
+        this.slackAmount = Math.max(this.slackAmount, 0.55);
+        this.pitchTipVel = -4.8;
       }
     } else if (quickTrick === 'lazy-susan') {
       if (!this.lazySusanActive) {
@@ -1679,18 +1690,29 @@ export class KiteSimulation {
       this.slackAmount = Math.max(0.0, this.slackAmount - clampedDt * (0.9 + this.apparentWindSpeed * 0.18));
     }
 
-    if (this.axelState === 'spinning') {
-      // Clean nose-away belly-up 360° flat spin!
-      const spinSpeed = 6.8 / Math.sqrt(Math.max(1.0, wrapFriction * 0.85));
+    if (this.snapStallHoldTimer > 0) {
+      // Snap Stall: dump the sail and park nose-up with wing tips level.
+      dPsi = 0;
+      this.flatSpinVel *= Math.exp(-14.0 * clampedDt);
+      dFlatSpin = this.flatSpinVel * clampedDt;
+      this.flatSpinRad *= Math.exp(-10.0 * clampedDt);
+      this.pitchTipVel = THREE.MathUtils.lerp(
+        this.pitchTipVel,
+        (0.06 - this.pitchTipRad) * 11.0,
+        1 - Math.exp(-12.0 * clampedDt)
+      );
+    } else if (this.axelState === 'spinning') {
+      // Real Axel: flat belly-down spin under slack, floating in place through a full 360°.
+      const spinSpeed = 6.2 / Math.sqrt(Math.max(1.0, wrapFriction * 0.85));
       this.flatSpinVel = this.axelDir * spinSpeed;
       dFlatSpin = this.flatSpinVel * clampedDt;
       this.flatSpinRad += dFlatSpin;
       this.axelProgressRad += Math.abs(dFlatSpin);
 
-      // Smoothly hold flat attitude (~81° nose-away) throughout the 360° rotation
+      // Hold pancake / flat attitude (~ +π/2) so the spin reads as a true axel, not a tip roll
       this.pitchTipVel = THREE.MathUtils.lerp(
         this.pitchTipVel,
-        (1.42 - this.pitchTipRad) * 9.5,
+        (Math.PI * 0.48 - this.pitchTipRad) * 10.5,
         1 - Math.exp(-12.0 * clampedDt)
       );
 
@@ -1740,15 +1762,15 @@ export class KiteSimulation {
         this.flatSpinRad = 0;
       }
     } else if (this.lazySusanActive) {
-      // Clean single 360° backspin while on the kite's back (Turtle), then automatic fly-out recovery
-      const spinSpeed = 6.4 / Math.sqrt(Math.max(1.0, wrapFriction * 0.85));
+      // Lazy Susan: one 360° while held in Turtle (belly up, nose away / ~ -π/2)
+      const spinSpeed = 5.8 / Math.sqrt(Math.max(1.0, wrapFriction * 0.85));
       this.flatSpinVel = this.lazySusanDir * spinSpeed;
       dFlatSpin = this.flatSpinVel * clampedDt;
       this.flatSpinRad += dFlatSpin;
       this.lazySusanProgressRad += Math.abs(dFlatSpin);
       this.pitchTipVel = THREE.MathUtils.lerp(
         this.pitchTipVel,
-        (-1.48 - this.pitchTipRad) * 8.5,
+        (-Math.PI * 0.5 - this.pitchTipRad) * 9.0,
         1 - Math.exp(-10.0 * clampedDt)
       );
       if (this.lazySusanProgressRad >= Math.PI * 2 - 0.06) {
@@ -1779,7 +1801,7 @@ export class KiteSimulation {
         this.flatSpinVel = 0;
       }
     } else if (this.turtleState === 'active') {
-      // Stable, level Turtle-on-its-back pose (nose away, belly up) with strong spin damping
+      // Turtle: belly up, nose away (~ -π/2), hold still — competition float is ≥ 2 seconds
       dPsi = 0;
       this.flatSpinVel *= Math.exp(-12.0 * clampedDt);
       if (Math.abs(this.flatSpinVel) < 0.02) this.flatSpinVel = 0;
@@ -1787,7 +1809,7 @@ export class KiteSimulation {
       this.flatSpinRad *= Math.exp(-8.0 * clampedDt);
       this.pitchTipVel = THREE.MathUtils.lerp(
         this.pitchTipVel,
-        (-1.48 - this.pitchTipRad) * 6.5,
+        (-Math.PI * 0.5 - this.pitchTipRad) * 7.2,
         1 - Math.exp(-9.0 * clampedDt)
       );
     } else {
@@ -1797,12 +1819,12 @@ export class KiteSimulation {
       dFlatSpin = this.flatSpinVel * clampedDt;
       this.flatSpinRad += dFlatSpin;
 
-      // Fade pitch dynamics or taut upright attitude
+      // Fade: belly up, nose toward the pilot (~ -π). Distinct from Turtle's nose-away.
       if (this.fadeAssistTimer > 0) {
         this.pitchTipVel = THREE.MathUtils.lerp(
           this.pitchTipVel,
-          (-2.62 - this.pitchTipRad) * 5.2,
-          1 - Math.exp(-7.0 * clampedDt)
+          (-Math.PI * 0.94 - this.pitchTipRad) * 6.0,
+          1 - Math.exp(-7.5 * clampedDt)
         );
       } else if (this.slackAmount > 0.30) {
         this.pitchTipVel = THREE.MathUtils.lerp(
@@ -1953,7 +1975,8 @@ export class KiteSimulation {
       this.axelState !== 'none' ||
       this.turtleState !== 'none' ||
       this.lazySusanActive ||
-      this.fadeAssistTimer > 0;
+      this.fadeAssistTimer > 0 ||
+      this.snapStallHoldTimer > 0;
     const isInsufficientWind = effectiveWindowWind < minFlyWind;
     const isHighAoaStall = this.aoaDeg > 38.0 && (apparentWindMag < 7.2 || pullFlare);
     const isSlackStalled = this.slackAmount > 0.36 && !inCleanManeuver;
@@ -1971,26 +1994,34 @@ export class KiteSimulation {
       !inCleanManeuver &&
       (isInsufficientWind || isHighAoaStall || isSlackStalled);
 
-    if (this.axelState === 'spinning') {
+    if (this.snapStallHoldTimer > 0) {
+      this.snapStallHoldTimer = Math.max(0, this.snapStallHoldTimer - clampedDt);
+      this.kiteStatus = 'stalled';
+      this.statusReason = 'Snap Stall — nose up, tips level. Walk forward to hold, pull to fly out.';
+      this.airspeed = THREE.MathUtils.lerp(this.airspeed, 1.2, Math.min(1, clampedDt * 6.0));
+      this.slackAmount = Math.max(this.slackAmount, 0.38);
+      this.pitchTipVel = THREE.MathUtils.lerp(this.pitchTipVel, -this.pitchTipRad * 9.0, 1 - Math.exp(-10.0 * clampedDt));
+      this.flatSpinVel *= Math.exp(-10.0 * clampedDt);
+    } else if (this.axelState === 'spinning') {
       this.kiteStatus = 'flying';
-      this.statusReason = 'Axel — 360° flat spin in progress!';
-      this.airspeed = THREE.MathUtils.lerp(this.airspeed, 4.2, Math.min(1, clampedDt * 4.0));
+      this.statusReason = 'Axel — flat spin under slack!';
+      this.airspeed = THREE.MathUtils.lerp(this.airspeed, 1.6, Math.min(1, clampedDt * 5.0));
     } else if (this.axelState === 'recovering') {
       this.kiteStatus = 'flying';
       this.statusReason = 'Axel clean fly-out!';
       this.airspeed = Math.max(this.airspeed, 8.6);
     } else if (this.lazySusanActive) {
       this.kiteStatus = 'flying';
-      this.statusReason = 'Lazy Susan — 360° backspin!';
-      this.airspeed = THREE.MathUtils.lerp(this.airspeed, 3.6, Math.min(1, clampedDt * 4.0));
+      this.statusReason = 'Lazy Susan — Turtle 360°!';
+      this.airspeed = THREE.MathUtils.lerp(this.airspeed, 2.2, Math.min(1, clampedDt * 4.0));
     } else if (this.turtleState === 'recovering') {
       this.kiteStatus = 'flying';
       this.statusReason = 'Turtle pull-out — back in clean flight!';
       this.airspeed = Math.max(this.airspeed, 8.4);
     } else if (this.fadeAssistTimer > 0) {
       this.kiteStatus = 'flying';
-      this.statusReason = 'Inverted Fade Glide — Pull Back or Space to Recover';
-      this.airspeed = THREE.MathUtils.lerp(this.airspeed, 2.6, Math.min(1, clampedDt * 3.5));
+      this.statusReason = 'Fade — belly up, nose toward you. Pull Back or Space to recover.';
+      this.airspeed = THREE.MathUtils.lerp(this.airspeed, 1.8, Math.min(1, clampedDt * 3.5));
     } else if (this.turtleState === 'active') {
       const isSym = this.settings.controlScheme === 'symmetric';
       const isMouse = this.settings.controlScheme === 'mouse';
@@ -3818,6 +3849,7 @@ export class KiteSimulation {
       this.recentHighAirspeedTimer -= dt;
       if (
         this.snapStallCooldown <= 0 &&
+        this.snapStallHoldTimer <= 0 &&
         this.axelState === 'none' &&
         this.turtleState === 'none' &&
         this.fadeAssistTimer <= 0 &&
@@ -3828,8 +3860,16 @@ export class KiteSimulation {
         altitude > 1.8 &&
         (this.input.pullFlare || this.slackAmount > 0.20 || this.kiteStatus === 'stalled')
       ) {
+        // Real snap stall dumps the sail and parks the kite nose-up with tips level — not only a score ping.
         this.snapStallCooldown = 3.6;
+        this.snapStallHoldTimer = 1.45;
         this.recentHighAirspeedTimer = 0;
+        this.airspeed = Math.min(this.airspeed, 2.0);
+        this.slackAmount = Math.max(this.slackAmount, 0.45);
+        this.pitchTipRad = THREE.MathUtils.lerp(this.pitchTipRad, 0.05, 0.85);
+        this.pitchTipVel = 0;
+        this.flatSpinVel = 0;
+        this.flatSpinRad *= 0.2;
         this.awardTrick('Snap Stall', 95, 'Precision');
       }
     }
@@ -3878,7 +3918,8 @@ export class KiteSimulation {
     const inTurtle = this.turtleState === 'active' && !this.lazySusanActive;
     if (inTurtle && altitude > 1.5) {
       this.turtleHoldTimer += dt;
-      if (this.turtleHoldTimer >= 0.42 && !this.turtleAwarded && this.turtleCooldown <= 0) {
+      // Sportkite.org: Turtle must float ≥ 2 seconds, belly up, nose away, no sideways slide.
+      if (this.turtleHoldTimer >= 2.0 && !this.turtleAwarded && this.turtleCooldown <= 0) {
         this.turtleAwarded = true;
         this.turtleCooldown = 2.4;
         this.awardTrick('Turtle', 140, 'Freestyle');
@@ -3888,14 +3929,15 @@ export class KiteSimulation {
       this.turtleAwarded = false;
     }
 
-    if (this.fadeAssistTimer > 0 && this.pitchTipRad <= -2.05 && altitude > 1.5) {
+    // Sportkite.org: Fade must float ≥ 2 seconds, belly up, nose toward the pilot (~ -π).
+    if (this.fadeAssistTimer > 0 && this.pitchTipRad <= -2.4 && altitude > 1.5) {
       this.fadeHoldTimer += dt;
-      if (this.fadeHoldTimer >= 0.45 && !this.fadeAwarded && this.fadeCooldown <= 0) {
+      if (this.fadeHoldTimer >= 2.0 && !this.fadeAwarded && this.fadeCooldown <= 0) {
         this.fadeAwarded = true;
         this.fadeCooldown = 2.4;
         this.awardTrick('Fade', 210, 'Freestyle');
       }
-    } else if (this.fadeAssistTimer <= 0 && this.pitchTipRad > -1.65) {
+    } else if (this.fadeAssistTimer <= 0 && this.pitchTipRad > -1.9) {
       this.fadeHoldTimer = 0;
       this.fadeAwarded = false;
     }

@@ -5029,6 +5029,7 @@ var KiteSimulation = class {
   recentHighAirspeed = 0;
   recentHighAirspeedTimer = 0;
   snapStallCooldown = 0;
+  snapStallHoldTimer = 0;
   axelSpinAccum = 0;
   halfAxelAwarded = false;
   axelAwarded = false;
@@ -5640,6 +5641,7 @@ var KiteSimulation = class {
     this.recentHighAirspeed = 0;
     this.recentHighAirspeedTimer = 0;
     this.snapStallCooldown = 0;
+    this.snapStallHoldTimer = 0;
     this.axelSpinAccum = 0;
     this.halfAxelAwarded = false;
     this.axelAwarded = false;
@@ -5680,9 +5682,13 @@ var KiteSimulation = class {
     this.turtleAssistTimer = 0;
     this.fadeAssistTimer = 0;
     this.fadeAge = 0;
-    this.slackAmount = Math.max(this.slackAmount, 0.56);
+    this.snapStallHoldTimer = 0;
+    this.slackAmount = Math.max(this.slackAmount, 0.62);
+    this.airspeed = Math.min(this.airspeed, 3.2);
+    this.pitchTipRad = THREE2.MathUtils.lerp(this.pitchTipRad, Math.PI * 0.42, 0.55);
+    this.pitchTipVel = 0;
     this.flatSpinRad = 0;
-    this.flatSpinVel = dir * 6.8;
+    this.flatSpinVel = dir * 6.2;
     this.axelSpinAccum = 0;
     this.axelAwarded = false;
     this.halfAxelAwarded = false;
@@ -5704,9 +5710,10 @@ var KiteSimulation = class {
     this.turtleState = "active";
     this.turtleAge = 0;
     this.turtleRecoverTimer = 0;
-    this.turtleAssistTimer = 3.2;
+    this.turtleAssistTimer = 4.2;
     this.flatSpinVel = 0;
     this.slackAmount = Math.max(this.slackAmount, 0.5);
+    this.pitchTipVel = THREE2.MathUtils.lerp(this.pitchTipVel, -3.5, 0.6);
   }
   recoverFromTurtle() {
     if (this.turtleState === "none" && !this.lazySusanActive && this.fadeAssistTimer <= 0 && this.pitchTipRad > -0.45) {
@@ -6061,10 +6068,11 @@ var KiteSimulation = class {
         this.turtleState = "none";
         this.turtleAssistTimer = 0;
         this.turtleAge = 0;
-        this.fadeAssistTimer = 1.8;
+        this.fadeAssistTimer = 3.4;
         this.fadeAge = 0;
         this.flatSpinVel = 0;
-        this.slackAmount = Math.max(this.slackAmount, 0.48);
+        this.slackAmount = Math.max(this.slackAmount, 0.55);
+        this.pitchTipVel = -4.8;
       }
     } else if (quickTrick === "lazy-susan") {
       if (!this.lazySusanActive) {
@@ -6166,15 +6174,25 @@ var KiteSimulation = class {
     } else if (this.apparentWindSpeed >= 2.2) {
       this.slackAmount = Math.max(0, this.slackAmount - clampedDt * (0.9 + this.apparentWindSpeed * 0.18));
     }
-    if (this.axelState === "spinning") {
-      const spinSpeed = 6.8 / Math.sqrt(Math.max(1, wrapFriction * 0.85));
+    if (this.snapStallHoldTimer > 0) {
+      dPsi = 0;
+      this.flatSpinVel *= Math.exp(-14 * clampedDt);
+      dFlatSpin = this.flatSpinVel * clampedDt;
+      this.flatSpinRad *= Math.exp(-10 * clampedDt);
+      this.pitchTipVel = THREE2.MathUtils.lerp(
+        this.pitchTipVel,
+        (0.06 - this.pitchTipRad) * 11,
+        1 - Math.exp(-12 * clampedDt)
+      );
+    } else if (this.axelState === "spinning") {
+      const spinSpeed = 6.2 / Math.sqrt(Math.max(1, wrapFriction * 0.85));
       this.flatSpinVel = this.axelDir * spinSpeed;
       dFlatSpin = this.flatSpinVel * clampedDt;
       this.flatSpinRad += dFlatSpin;
       this.axelProgressRad += Math.abs(dFlatSpin);
       this.pitchTipVel = THREE2.MathUtils.lerp(
         this.pitchTipVel,
-        (1.42 - this.pitchTipRad) * 9.5,
+        (Math.PI * 0.48 - this.pitchTipRad) * 10.5,
         1 - Math.exp(-12 * clampedDt)
       );
       if (pullFlare && this.axelProgressRad >= Math.PI * 0.85 && this.axelProgressRad < Math.PI * 1.55) {
@@ -6220,14 +6238,14 @@ var KiteSimulation = class {
         this.flatSpinRad = 0;
       }
     } else if (this.lazySusanActive) {
-      const spinSpeed = 6.4 / Math.sqrt(Math.max(1, wrapFriction * 0.85));
+      const spinSpeed = 5.8 / Math.sqrt(Math.max(1, wrapFriction * 0.85));
       this.flatSpinVel = this.lazySusanDir * spinSpeed;
       dFlatSpin = this.flatSpinVel * clampedDt;
       this.flatSpinRad += dFlatSpin;
       this.lazySusanProgressRad += Math.abs(dFlatSpin);
       this.pitchTipVel = THREE2.MathUtils.lerp(
         this.pitchTipVel,
-        (-1.48 - this.pitchTipRad) * 8.5,
+        (-Math.PI * 0.5 - this.pitchTipRad) * 9,
         1 - Math.exp(-10 * clampedDt)
       );
       if (this.lazySusanProgressRad >= Math.PI * 2 - 0.06) {
@@ -6264,7 +6282,7 @@ var KiteSimulation = class {
       this.flatSpinRad *= Math.exp(-8 * clampedDt);
       this.pitchTipVel = THREE2.MathUtils.lerp(
         this.pitchTipVel,
-        (-1.48 - this.pitchTipRad) * 6.5,
+        (-Math.PI * 0.5 - this.pitchTipRad) * 7.2,
         1 - Math.exp(-9 * clampedDt)
       );
     } else {
@@ -6276,8 +6294,8 @@ var KiteSimulation = class {
       if (this.fadeAssistTimer > 0) {
         this.pitchTipVel = THREE2.MathUtils.lerp(
           this.pitchTipVel,
-          (-2.62 - this.pitchTipRad) * 5.2,
-          1 - Math.exp(-7 * clampedDt)
+          (-Math.PI * 0.94 - this.pitchTipRad) * 6,
+          1 - Math.exp(-7.5 * clampedDt)
         );
       } else if (this.slackAmount > 0.3) {
         this.pitchTipVel = THREE2.MathUtils.lerp(
@@ -6355,32 +6373,40 @@ var KiteSimulation = class {
     const weightDragBoost = 1 + this.lineWeightSag * 1.25;
     const lineDrag = (spec.dragCoeff * this.lineLengthM * weightDragBoost + absWraps * 0.055 + (this.lineSnagged ? 0.35 : 0)) * this.airspeed;
     const flareBrake = pullFlare ? 5.8 : 0;
-    const inCleanManeuver = this.axelState !== "none" || this.turtleState !== "none" || this.lazySusanActive || this.fadeAssistTimer > 0;
+    const inCleanManeuver = this.axelState !== "none" || this.turtleState !== "none" || this.lazySusanActive || this.fadeAssistTimer > 0 || this.snapStallHoldTimer > 0;
     const isInsufficientWind = effectiveWindowWind < minFlyWind;
     const isHighAoaStall = this.aoaDeg > 38 && (apparentWindMag < 7.2 || pullFlare);
     const isSlackStalled = this.slackAmount > 0.36 && !inCleanManeuver;
     const isZenithParked = elevDeg >= 74 && Math.cos(this.headingPsi) > 0.55 && !isInsufficientWind && !isSlackStalled && !isHighAoaStall && !inCleanManeuver && Math.abs(this.smoothedSteer) < 0.2;
     const stalled = this.relaunchGraceTimer <= 0 && !inCleanManeuver && (isInsufficientWind || isHighAoaStall || isSlackStalled);
-    if (this.axelState === "spinning") {
+    if (this.snapStallHoldTimer > 0) {
+      this.snapStallHoldTimer = Math.max(0, this.snapStallHoldTimer - clampedDt);
+      this.kiteStatus = "stalled";
+      this.statusReason = "Snap Stall \u2014 nose up, tips level. Walk forward to hold, pull to fly out.";
+      this.airspeed = THREE2.MathUtils.lerp(this.airspeed, 1.2, Math.min(1, clampedDt * 6));
+      this.slackAmount = Math.max(this.slackAmount, 0.38);
+      this.pitchTipVel = THREE2.MathUtils.lerp(this.pitchTipVel, -this.pitchTipRad * 9, 1 - Math.exp(-10 * clampedDt));
+      this.flatSpinVel *= Math.exp(-10 * clampedDt);
+    } else if (this.axelState === "spinning") {
       this.kiteStatus = "flying";
-      this.statusReason = "Axel \u2014 360\xB0 flat spin in progress!";
-      this.airspeed = THREE2.MathUtils.lerp(this.airspeed, 4.2, Math.min(1, clampedDt * 4));
+      this.statusReason = "Axel \u2014 flat spin under slack!";
+      this.airspeed = THREE2.MathUtils.lerp(this.airspeed, 1.6, Math.min(1, clampedDt * 5));
     } else if (this.axelState === "recovering") {
       this.kiteStatus = "flying";
       this.statusReason = "Axel clean fly-out!";
       this.airspeed = Math.max(this.airspeed, 8.6);
     } else if (this.lazySusanActive) {
       this.kiteStatus = "flying";
-      this.statusReason = "Lazy Susan \u2014 360\xB0 backspin!";
-      this.airspeed = THREE2.MathUtils.lerp(this.airspeed, 3.6, Math.min(1, clampedDt * 4));
+      this.statusReason = "Lazy Susan \u2014 Turtle 360\xB0!";
+      this.airspeed = THREE2.MathUtils.lerp(this.airspeed, 2.2, Math.min(1, clampedDt * 4));
     } else if (this.turtleState === "recovering") {
       this.kiteStatus = "flying";
       this.statusReason = "Turtle pull-out \u2014 back in clean flight!";
       this.airspeed = Math.max(this.airspeed, 8.4);
     } else if (this.fadeAssistTimer > 0) {
       this.kiteStatus = "flying";
-      this.statusReason = "Inverted Fade Glide \u2014 Pull Back or Space to Recover";
-      this.airspeed = THREE2.MathUtils.lerp(this.airspeed, 2.6, Math.min(1, clampedDt * 3.5));
+      this.statusReason = "Fade \u2014 belly up, nose toward you. Pull Back or Space to recover.";
+      this.airspeed = THREE2.MathUtils.lerp(this.airspeed, 1.8, Math.min(1, clampedDt * 3.5));
     } else if (this.turtleState === "active") {
       const isSym = this.settings.controlScheme === "symmetric";
       const isMouse = this.settings.controlScheme === "mouse";
@@ -7872,9 +7898,16 @@ var KiteSimulation = class {
       this.recentHighAirspeedTimer = 1;
     } else if (this.recentHighAirspeedTimer > 0) {
       this.recentHighAirspeedTimer -= dt;
-      if (this.snapStallCooldown <= 0 && this.axelState === "none" && this.turtleState === "none" && this.fadeAssistTimer <= 0 && !this.lazySusanActive && this.airspeed <= 4.3 && this.recentHighAirspeed >= 8.2 && windAlignment > 0.34 && altitude > 1.8 && (this.input.pullFlare || this.slackAmount > 0.2 || this.kiteStatus === "stalled")) {
+      if (this.snapStallCooldown <= 0 && this.snapStallHoldTimer <= 0 && this.axelState === "none" && this.turtleState === "none" && this.fadeAssistTimer <= 0 && !this.lazySusanActive && this.airspeed <= 4.3 && this.recentHighAirspeed >= 8.2 && windAlignment > 0.34 && altitude > 1.8 && (this.input.pullFlare || this.slackAmount > 0.2 || this.kiteStatus === "stalled")) {
         this.snapStallCooldown = 3.6;
+        this.snapStallHoldTimer = 1.45;
         this.recentHighAirspeedTimer = 0;
+        this.airspeed = Math.min(this.airspeed, 2);
+        this.slackAmount = Math.max(this.slackAmount, 0.45);
+        this.pitchTipRad = THREE2.MathUtils.lerp(this.pitchTipRad, 0.05, 0.85);
+        this.pitchTipVel = 0;
+        this.flatSpinVel = 0;
+        this.flatSpinRad *= 0.2;
         this.awardTrick("Snap Stall", 95, "Precision");
       }
     }
@@ -7902,7 +7935,7 @@ var KiteSimulation = class {
     const inTurtle = this.turtleState === "active" && !this.lazySusanActive;
     if (inTurtle && altitude > 1.5) {
       this.turtleHoldTimer += dt;
-      if (this.turtleHoldTimer >= 0.42 && !this.turtleAwarded && this.turtleCooldown <= 0) {
+      if (this.turtleHoldTimer >= 2 && !this.turtleAwarded && this.turtleCooldown <= 0) {
         this.turtleAwarded = true;
         this.turtleCooldown = 2.4;
         this.awardTrick("Turtle", 140, "Freestyle");
@@ -7911,14 +7944,14 @@ var KiteSimulation = class {
       this.turtleHoldTimer = 0;
       this.turtleAwarded = false;
     }
-    if (this.fadeAssistTimer > 0 && this.pitchTipRad <= -2.05 && altitude > 1.5) {
+    if (this.fadeAssistTimer > 0 && this.pitchTipRad <= -2.4 && altitude > 1.5) {
       this.fadeHoldTimer += dt;
-      if (this.fadeHoldTimer >= 0.45 && !this.fadeAwarded && this.fadeCooldown <= 0) {
+      if (this.fadeHoldTimer >= 2 && !this.fadeAwarded && this.fadeCooldown <= 0) {
         this.fadeAwarded = true;
         this.fadeCooldown = 2.4;
         this.awardTrick("Fade", 210, "Freestyle");
       }
-    } else if (this.fadeAssistTimer <= 0 && this.pitchTipRad > -1.65) {
+    } else if (this.fadeAssistTimer <= 0 && this.pitchTipRad > -1.9) {
       this.fadeHoldTimer = 0;
       this.fadeAwarded = false;
     }
