@@ -344,6 +344,15 @@ async function bootstrap(): Promise<void> {
       },
       onSettingsOpenChange: () => {
         paused = hud.isAnyModalOpen();
+        music.setGamePaused(paused);
+        if (sim.screen === 'playing') {
+          const needsDrone = sim.kiteStatus === 'tangled' || sim.kiteStatus === 'crashed' || sim.kiteStatus === 'snapped';
+          updateTouchGamepad(!paused, needsDrone, sim.settings.controlScheme);
+        }
+      },
+      onPauseOpenChange: () => {
+        paused = hud.isAnyModalOpen();
+        music.setGamePaused(paused);
         if (sim.screen === 'playing') {
           const needsDrone = sim.kiteStatus === 'tangled' || sim.kiteStatus === 'crashed' || sim.kiteStatus === 'snapped';
           updateTouchGamepad(!paused, needsDrone, sim.settings.controlScheme);
@@ -351,6 +360,7 @@ async function bootstrap(): Promise<void> {
       },
       onProfileOpenChange: (open: boolean) => {
         paused = hud.isAnyModalOpen();
+        music.setGamePaused(paused);
         if (open) {
           if (sim.screen === 'playing' && (sim.score > 0 || sim.flightTimeSec >= 1.0)) {
             void profileService.syncLiveRecords(getRunSnapshot()).then(() => refreshProfileUi());
@@ -597,14 +607,29 @@ async function bootstrap(): Promise<void> {
     const wasDown = keys.has(e.code);
     keys.add(e.code);
 
-    if (e.code === 'Tab' || e.code === 'Escape') {
+    if (e.code === 'Escape') {
+      e.preventDefault();
+      audio.playClick();
+      if (hud.isSettingsOpen()) {
+        hud.setSettingsOpen(false);
+      } else if (hud.isPauseOpen()) {
+        hud.setPauseOpen(false);
+      } else if (sim.screen === 'playing') {
+        hud.setPauseOpen(true);
+      } else {
+        hud.toggleSettings();
+      }
+      return;
+    }
+
+    if (e.code === 'Tab') {
       e.preventDefault();
       audio.playClick();
       hud.toggleSettings();
       return;
     }
 
-    if (hud.isSettingsOpen()) return;
+    if (hud.isSettingsOpen() || hud.isPauseOpen()) return;
 
     // Quick double-tap walk-back -> Power Run Backward burst (Standard S/↓, Symmetric X/./↓, Mouse S/↓)
     if (!e.repeat && !wasDown && sim.screen === 'playing' && isWalkBackKey(e.code)) {
@@ -1563,8 +1588,12 @@ async function bootstrap(): Promise<void> {
           audio.playClick();
           if (hud.isSettingsOpen()) {
             hud.setSettingsOpen(false);
+          } else if (hud.isPauseOpen()) {
+            hud.setPauseOpen(false);
           } else if (hud.isProfileOpen()) {
             hud.setProfileOpen(false);
+          } else if (sim.screen === 'playing') {
+            hud.setPauseOpen(true);
           }
         }
         prevPadButtons = activePad.buttons.map((b) => Boolean(b?.pressed));
@@ -1613,6 +1642,7 @@ async function bootstrap(): Promise<void> {
       droneActive: sim.droneActive,
       wrapCount: tel.wrapCount,
       levelId: tel.levelId,
+      musicTrackActive: music.isTrackActive(),
     });
 
     world.render();

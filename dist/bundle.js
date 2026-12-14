@@ -2335,7 +2335,8 @@ var AudioEngine = class {
       tearTotal,
       droneActive,
       wrapCount = 0,
-      levelId = "pass"
+      levelId = "pass",
+      musicTrackActive = false
     } = params;
     if (this.windLoop && this.windId !== null) {
       const windNorm = Math.min(1, Math.max(0, (windSpeed - 3.5) / 14));
@@ -2345,8 +2346,8 @@ var AudioEngine = class {
       this.windLoop.rate(0.85 + windNorm * 0.45, this.windId);
     }
     if (this.oceanLoop && this.oceanId !== null) {
-      const targetOcean = levelId === "beach" ? playing ? 0.34 : 0.22 : 0;
-      this.oceanVolSmooth += (targetOcean - this.oceanVolSmooth) * 0.08;
+      const targetOcean = musicTrackActive || levelId !== "beach" ? 0 : playing ? 0.08 : 0.04;
+      this.oceanVolSmooth += (targetOcean - this.oceanVolSmooth) * 0.12;
       this.oceanLoop.volume(this.oceanVolSmooth, this.oceanId);
     }
     if (this.flutterLoop && this.flutterId !== null) {
@@ -2710,6 +2711,7 @@ var MusicEngine = class {
   settings = { ...DEFAULT_MUSIC_SETTINGS };
   unlocked = false;
   muted = false;
+  gamePaused = false;
   generation = 0;
   playingKey = "";
   customToken = 0;
@@ -2724,8 +2726,16 @@ var MusicEngine = class {
   getSettings() {
     return { ...this.settings };
   }
+  isTrackActive() {
+    return !this.muted && this.settings.mode !== "off";
+  }
   setMuted(muted) {
     this.muted = muted;
+    this.rampGain();
+  }
+  setGamePaused(paused) {
+    if (this.gamePaused === paused) return;
+    this.gamePaused = paused;
     this.rampGain();
   }
   setChoice(settings) {
@@ -2765,7 +2775,7 @@ var MusicEngine = class {
     }
   }
   targetGain() {
-    if (this.muted || this.settings.mode === "off") return 0;
+    if (this.muted || this.gamePaused || this.settings.mode === "off") return 0;
     return this.settings.volume * 0.78;
   }
   ensureGain(ctx) {
@@ -9247,6 +9257,7 @@ var HudOverlay = class {
   allSoundOff = false;
   settingsOpen = false;
   profileOpen = false;
+  pauseOpen = false;
   combosOpen;
   activePilotCallsign = "SkyPilot";
   lastRunWasNewBest = false;
@@ -9255,6 +9266,7 @@ var HudOverlay = class {
   gameoverOverlay = document.getElementById("gameover-overlay");
   settingsOverlay = document.getElementById("settings-overlay");
   profileOverlay = document.getElementById("profile-overlay");
+  pauseOverlay = document.getElementById("pause-overlay");
   btnModeRegular = document.getElementById("btn-mode-regular");
   btnModeProgressive = document.getElementById("btn-mode-progressive");
   titleLocationLabel = document.getElementById("title-location-label");
@@ -9331,8 +9343,11 @@ var HudOverlay = class {
   btnCombos = document.getElementById("btn-combos");
   btnCombosClose = document.getElementById("btn-combos-close");
   btnSetup = document.getElementById("btn-setup");
+  btnPause = document.getElementById("btn-pause");
   btnSettings = document.getElementById("btn-settings");
   btnMute = document.getElementById("btn-mute");
+  btnPauseResume = document.getElementById("btn-pause-resume");
+  btnPauseSettings = document.getElementById("btn-pause-settings");
   btnRescueInline = document.getElementById("btn-rescue-inline");
   btnResetInline = document.getElementById("btn-reset-inline");
   btnSettingsClose = document.getElementById("btn-settings-close");
@@ -9503,9 +9518,20 @@ var HudOverlay = class {
       this.setProfileOpen(false);
       this.callbacks.onOpenSetup();
     });
+    this.btnPause.addEventListener("click", () => this.togglePause());
     this.btnSettings.addEventListener("click", () => this.toggleSettings());
     this.btnMute.addEventListener("click", () => this.callbacks.onToggleMute());
     this.btnRescueInline.addEventListener("click", () => this.callbacks.onDeployDrone());
+    this.btnPauseResume.addEventListener("click", () => this.setPauseOpen(false));
+    this.btnPauseSettings.addEventListener("click", () => {
+      this.setPauseOpen(false);
+      this.setSettingsOpen(true);
+    });
+    this.pauseOverlay.addEventListener("click", (e) => {
+      if (e.target === this.pauseOverlay) {
+        this.setPauseOpen(false);
+      }
+    });
     this.btnSettingsClose.addEventListener("click", () => this.setSettingsOpen(false));
     document.getElementById("btn-settings-x")?.addEventListener("click", () => this.setSettingsOpen(false));
     this.settingsOverlay.addEventListener("click", (e) => {
@@ -9609,25 +9635,50 @@ var HudOverlay = class {
   isSettingsOpen() {
     return this.settingsOpen;
   }
+  isPauseOpen() {
+    return this.pauseOpen;
+  }
   isProfileOpen() {
     return this.profileOpen;
   }
   isAnyModalOpen() {
-    return this.settingsOpen || this.profileOpen;
+    return this.settingsOpen || this.profileOpen || this.pauseOpen;
   }
   setSettingsOpen(open) {
     if (this.settingsOpen === open) return;
     if (open && this.profileOpen) {
       this.setProfileOpen(false);
     }
+    if (open && this.pauseOpen) {
+      this.setPauseOpen(false);
+    }
     this.settingsOpen = open;
     this.settingsOverlay.classList.toggle("hidden", !open);
     this.callbacks.onSettingsOpenChange(open);
+  }
+  setPauseOpen(open) {
+    if (this.pauseOpen === open) return;
+    if (open && this.profileOpen) {
+      this.setProfileOpen(false);
+    }
+    if (open && this.settingsOpen) {
+      this.setSettingsOpen(false);
+    }
+    this.pauseOpen = open;
+    this.pauseOverlay.classList.toggle("hidden", !open);
+    this.btnPause.textContent = open ? "Resume" : "Pause";
+    this.callbacks.onPauseOpenChange(open);
+  }
+  togglePause() {
+    this.setPauseOpen(!this.pauseOpen);
   }
   setProfileOpen(open) {
     if (this.profileOpen === open) return;
     if (open && this.settingsOpen) {
       this.setSettingsOpen(false);
+    }
+    if (open && this.pauseOpen) {
+      this.setPauseOpen(false);
     }
     this.profileOpen = open;
     this.profileOverlay.classList.toggle("hidden", !open);
@@ -10222,8 +10273,12 @@ var HudOverlay = class {
     this.btnResetLaunch.textContent = isProg ? "Retry [R]" : "Reset [R]";
     this.btnCombos.style.display = isPlaying ? "inline-block" : "none";
     this.btnDroneTop.style.display = isPlaying ? "inline-block" : "none";
+    this.btnPause.style.display = isPlaying ? "inline-block" : "none";
     this.btnSettings.style.display = isPlaying ? "inline-block" : "none";
     this.btnMute.style.display = isPlaying ? "inline-block" : "none";
+    if (!isPlaying && this.pauseOpen) {
+      this.setPauseOpen(false);
+    }
     const needsDrone = t.kiteStatus === "tangled" || t.kiteStatus === "crashed" || t.kiteStatus === "snapped" || t.lineSnagged && t.snagSeverity === "deep";
     this.btnDroneTop.classList.toggle("drone-ready", needsDrone);
     this.setAllSound(t.muted);
@@ -13015,6 +13070,15 @@ async function bootstrap() {
       },
       onSettingsOpenChange: () => {
         paused = hud.isAnyModalOpen();
+        music.setGamePaused(paused);
+        if (sim.screen === "playing") {
+          const needsDrone = sim.kiteStatus === "tangled" || sim.kiteStatus === "crashed" || sim.kiteStatus === "snapped";
+          updateTouchGamepad(!paused, needsDrone, sim.settings.controlScheme);
+        }
+      },
+      onPauseOpenChange: () => {
+        paused = hud.isAnyModalOpen();
+        music.setGamePaused(paused);
         if (sim.screen === "playing") {
           const needsDrone = sim.kiteStatus === "tangled" || sim.kiteStatus === "crashed" || sim.kiteStatus === "snapped";
           updateTouchGamepad(!paused, needsDrone, sim.settings.controlScheme);
@@ -13022,6 +13086,7 @@ async function bootstrap() {
       },
       onProfileOpenChange: (open) => {
         paused = hud.isAnyModalOpen();
+        music.setGamePaused(paused);
         if (open) {
           if (sim.screen === "playing" && (sim.score > 0 || sim.flightTimeSec >= 1)) {
             void profileService.syncLiveRecords(getRunSnapshot()).then(() => refreshProfileUi());
@@ -13240,13 +13305,27 @@ async function bootstrap() {
     audio.unlock();
     const wasDown = keys.has(e.code);
     keys.add(e.code);
-    if (e.code === "Tab" || e.code === "Escape") {
+    if (e.code === "Escape") {
+      e.preventDefault();
+      audio.playClick();
+      if (hud.isSettingsOpen()) {
+        hud.setSettingsOpen(false);
+      } else if (hud.isPauseOpen()) {
+        hud.setPauseOpen(false);
+      } else if (sim.screen === "playing") {
+        hud.setPauseOpen(true);
+      } else {
+        hud.toggleSettings();
+      }
+      return;
+    }
+    if (e.code === "Tab") {
       e.preventDefault();
       audio.playClick();
       hud.toggleSettings();
       return;
     }
-    if (hud.isSettingsOpen()) return;
+    if (hud.isSettingsOpen() || hud.isPauseOpen()) return;
     if (!e.repeat && !wasDown && sim.screen === "playing" && isWalkBackKey(e.code)) {
       const nowMs = performance.now();
       if (nowMs - lastWalkBackTapTime <= 340) {
@@ -14063,8 +14142,12 @@ async function bootstrap() {
           audio.playClick();
           if (hud.isSettingsOpen()) {
             hud.setSettingsOpen(false);
+          } else if (hud.isPauseOpen()) {
+            hud.setPauseOpen(false);
           } else if (hud.isProfileOpen()) {
             hud.setProfileOpen(false);
+          } else if (sim.screen === "playing") {
+            hud.setPauseOpen(true);
           }
         }
         prevPadButtons = activePad.buttons.map((b) => Boolean(b?.pressed));
@@ -14103,7 +14186,8 @@ async function bootstrap() {
       tearTotal: tel.leftTear + tel.rightTear,
       droneActive: sim.droneActive,
       wrapCount: tel.wrapCount,
-      levelId: tel.levelId
+      levelId: tel.levelId,
+      musicTrackActive: music.isTrackActive()
     });
     world.render();
   };

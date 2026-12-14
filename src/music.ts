@@ -267,6 +267,7 @@ export class MusicEngine {
   private settings: MusicSettings = { ...DEFAULT_MUSIC_SETTINGS };
   private unlocked = false;
   private muted = false;
+  private gamePaused = false;
   private generation = 0;
   private playingKey = '';
   private customToken = 0;
@@ -284,8 +285,18 @@ export class MusicEngine {
     return { ...this.settings };
   }
 
+  isTrackActive(): boolean {
+    return !this.muted && this.settings.mode !== 'off';
+  }
+
   setMuted(muted: boolean): void {
     this.muted = muted;
+    this.rampGain();
+  }
+
+  setGamePaused(paused: boolean): void {
+    if (this.gamePaused === paused) return;
+    this.gamePaused = paused;
     this.rampGain();
   }
 
@@ -329,7 +340,7 @@ export class MusicEngine {
   }
 
   private targetGain(): number {
-    if (this.muted || this.settings.mode === 'off') return 0;
+    if (this.muted || this.gamePaused || this.settings.mode === 'off') return 0;
     return this.settings.volume * 0.78;
   }
 

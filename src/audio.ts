@@ -96,6 +96,8 @@ export class AudioEngine {
     droneActive: boolean;
     wrapCount?: number;
     levelId?: LevelId;
+    /** When true, the chosen MusicEngine track is the only soundtrack — no ocean bed. */
+    musicTrackActive?: boolean;
   }): void {
     if (!this.unlocked) return;
     if (this.muted) {
@@ -116,6 +118,7 @@ export class AudioEngine {
       droneActive,
       wrapCount = 0,
       levelId = 'pass',
+      musicTrackActive = false,
     } = params;
 
     if (this.windLoop && this.windId !== null) {
@@ -127,8 +130,11 @@ export class AudioEngine {
     }
 
     if (this.oceanLoop && this.oceanId !== null) {
-      const targetOcean = levelId === 'beach' ? (playing ? 0.34 : 0.22) : 0.0;
-      this.oceanVolSmooth += (targetOcean - this.oceanVolSmooth) * 0.08;
+      // Ocean waves were loud enough to sound like a second music track on the beach.
+      // Only allow quiet waves when Music is Off. Chosen music owns the soundtrack.
+      const targetOcean =
+        musicTrackActive || levelId !== 'beach' ? 0.0 : playing ? 0.08 : 0.04;
+      this.oceanVolSmooth += (targetOcean - this.oceanVolSmooth) * 0.12;
       this.oceanLoop.volume(this.oceanVolSmooth, this.oceanId);
     }
 

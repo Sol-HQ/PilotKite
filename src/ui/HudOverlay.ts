@@ -35,6 +35,7 @@ export interface HudCallbacks {
   onMusicFile: (file: File) => void;
   onSettingsOpenChange: (open: boolean) => void;
   onProfileOpenChange: (open: boolean) => void;
+  onPauseOpenChange: (open: boolean) => void;
   onSignInPilot: (callsign: string, password: string) => void;
   onCreatePilot: (callsign: string, password: string) => void;
   onSignOutPilot: () => void;
@@ -54,6 +55,7 @@ export class HudOverlay {
   private allSoundOff = false;
   private settingsOpen = false;
   private profileOpen = false;
+  private pauseOpen = false;
   private combosOpen: boolean;
   private activePilotCallsign = 'SkyPilot';
   private lastRunWasNewBest = false;
@@ -63,6 +65,7 @@ export class HudOverlay {
   private gameoverOverlay = document.getElementById('gameover-overlay') as HTMLElement;
   private settingsOverlay = document.getElementById('settings-overlay') as HTMLElement;
   private profileOverlay = document.getElementById('profile-overlay') as HTMLElement;
+  private pauseOverlay = document.getElementById('pause-overlay') as HTMLElement;
   private btnModeRegular = document.getElementById('btn-mode-regular') as HTMLButtonElement;
   private btnModeProgressive = document.getElementById('btn-mode-progressive') as HTMLButtonElement;
   private titleLocationLabel = document.getElementById('title-location-label') as HTMLElement;
@@ -143,8 +146,11 @@ export class HudOverlay {
   private btnCombos = document.getElementById('btn-combos') as HTMLButtonElement;
   private btnCombosClose = document.getElementById('btn-combos-close') as HTMLButtonElement;
   private btnSetup = document.getElementById('btn-setup') as HTMLButtonElement;
+  private btnPause = document.getElementById('btn-pause') as HTMLButtonElement;
   private btnSettings = document.getElementById('btn-settings') as HTMLButtonElement;
   private btnMute = document.getElementById('btn-mute') as HTMLButtonElement;
+  private btnPauseResume = document.getElementById('btn-pause-resume') as HTMLButtonElement;
+  private btnPauseSettings = document.getElementById('btn-pause-settings') as HTMLButtonElement;
   private btnRescueInline = document.getElementById('btn-rescue-inline') as HTMLButtonElement;
   private btnResetInline = document.getElementById('btn-reset-inline') as HTMLButtonElement;
 
@@ -336,9 +342,20 @@ export class HudOverlay {
       this.setProfileOpen(false);
       this.callbacks.onOpenSetup();
     });
+    this.btnPause.addEventListener('click', () => this.togglePause());
     this.btnSettings.addEventListener('click', () => this.toggleSettings());
     this.btnMute.addEventListener('click', () => this.callbacks.onToggleMute());
     this.btnRescueInline.addEventListener('click', () => this.callbacks.onDeployDrone());
+    this.btnPauseResume.addEventListener('click', () => this.setPauseOpen(false));
+    this.btnPauseSettings.addEventListener('click', () => {
+      this.setPauseOpen(false);
+      this.setSettingsOpen(true);
+    });
+    this.pauseOverlay.addEventListener('click', (e) => {
+      if (e.target === this.pauseOverlay) {
+        this.setPauseOpen(false);
+      }
+    });
 
     this.btnSettingsClose.addEventListener('click', () => this.setSettingsOpen(false));
     document.getElementById('btn-settings-x')?.addEventListener('click', () => this.setSettingsOpen(false));
@@ -468,12 +485,16 @@ export class HudOverlay {
     return this.settingsOpen;
   }
 
+  public isPauseOpen(): boolean {
+    return this.pauseOpen;
+  }
+
   public isProfileOpen(): boolean {
     return this.profileOpen;
   }
 
   public isAnyModalOpen(): boolean {
-    return this.settingsOpen || this.profileOpen;
+    return this.settingsOpen || this.profileOpen || this.pauseOpen;
   }
 
   public setSettingsOpen(open: boolean): void {
@@ -481,15 +502,39 @@ export class HudOverlay {
     if (open && this.profileOpen) {
       this.setProfileOpen(false);
     }
+    if (open && this.pauseOpen) {
+      this.setPauseOpen(false);
+    }
     this.settingsOpen = open;
     this.settingsOverlay.classList.toggle('hidden', !open);
     this.callbacks.onSettingsOpenChange(open);
+  }
+
+  public setPauseOpen(open: boolean): void {
+    if (this.pauseOpen === open) return;
+    if (open && this.profileOpen) {
+      this.setProfileOpen(false);
+    }
+    if (open && this.settingsOpen) {
+      this.setSettingsOpen(false);
+    }
+    this.pauseOpen = open;
+    this.pauseOverlay.classList.toggle('hidden', !open);
+    this.btnPause.textContent = open ? 'Resume' : 'Pause';
+    this.callbacks.onPauseOpenChange(open);
+  }
+
+  public togglePause(): void {
+    this.setPauseOpen(!this.pauseOpen);
   }
 
   public setProfileOpen(open: boolean): void {
     if (this.profileOpen === open) return;
     if (open && this.settingsOpen) {
       this.setSettingsOpen(false);
+    }
+    if (open && this.pauseOpen) {
+      this.setPauseOpen(false);
     }
     this.profileOpen = open;
     this.profileOverlay.classList.toggle('hidden', !open);
@@ -1192,8 +1237,12 @@ export class HudOverlay {
     this.btnResetLaunch.textContent = isProg ? 'Retry [R]' : 'Reset [R]';
     this.btnCombos.style.display = isPlaying ? 'inline-block' : 'none';
     this.btnDroneTop.style.display = isPlaying ? 'inline-block' : 'none';
+    this.btnPause.style.display = isPlaying ? 'inline-block' : 'none';
     this.btnSettings.style.display = isPlaying ? 'inline-block' : 'none';
     this.btnMute.style.display = isPlaying ? 'inline-block' : 'none';
+    if (!isPlaying && this.pauseOpen) {
+      this.setPauseOpen(false);
+    }
 
     const needsDrone =
       t.kiteStatus === 'tangled' ||
