@@ -1,6 +1,11 @@
 import { Howl, Howler } from 'howler';
 import type { LevelId } from './types';
 
+function outputNode(ctx: AudioContext): AudioNode {
+  const master = (Howler as unknown as { masterGain?: GainNode | null }).masterGain;
+  return master ?? ctx.destination;
+}
+
 export class AudioEngine {
   private unlocked = false;
   private muted = false;
@@ -93,6 +98,14 @@ export class AudioEngine {
     levelId?: LevelId;
   }): void {
     if (!this.unlocked) return;
+    if (this.muted) {
+      if (this.windLoop && this.windId !== null) this.windLoop.volume(0, this.windId);
+      if (this.oceanLoop && this.oceanId !== null) this.oceanLoop.volume(0, this.oceanId);
+      if (this.flutterLoop && this.flutterId !== null) this.flutterLoop.volume(0, this.flutterId);
+      if (this.tensionHum && this.tensionId !== null) this.tensionHum.volume(0, this.tensionId);
+      if (this.droneBuzz && this.droneId !== null) this.droneBuzz.volume(0, this.droneId);
+      return;
+    }
     const {
       playing,
       windSpeed,
@@ -141,23 +154,23 @@ export class AudioEngine {
   }
 
   playClick(): void {
-    if (this.unlocked) this.sfxClick?.play();
+    if (this.unlocked && !this.muted) this.sfxClick?.play();
   }
 
   playSnap(): void {
-    if (this.unlocked) this.sfxSnap?.play();
+    if (this.unlocked && !this.muted) this.sfxSnap?.play();
   }
 
   playSnip(): void {
-    if (this.unlocked) this.sfxSnip?.play();
+    if (this.unlocked && !this.muted) this.sfxSnip?.play();
   }
 
   playChirp(): void {
-    if (this.unlocked) this.sfxChirp?.play();
+    if (this.unlocked && !this.muted) this.sfxChirp?.play();
   }
 
   playWaterSplash(): void {
-    if (this.unlocked) this.sfxSplash?.play();
+    if (this.unlocked && !this.muted) this.sfxSplash?.play();
   }
 
   private getAudioContext(): AudioContext | null {
@@ -183,7 +196,7 @@ export class AudioEngine {
     master.gain.setValueAtTime(0.0001, startTime);
     master.gain.linearRampToValueAtTime(gainPeak, startTime + 0.008);
     master.gain.exponentialRampToValueAtTime(0.0001, startTime + duration);
-    master.connect(ctx.destination);
+    master.connect(outputNode(ctx));
 
     // Pure bell fundamental
     const osc1 = ctx.createOscillator();
@@ -268,27 +281,27 @@ export class AudioEngine {
   }
 
   playTrickChime(combo = 1): void {
-    if (!this.unlocked || !this.sfxGate) return;
+    if (!this.unlocked || this.muted || !this.sfxGate) return;
     const id = this.sfxGate.play();
     this.sfxGate.rate(Math.min(1.5, 1.04 + (combo - 1) * 0.1), id);
     this.sfxGate.volume(0.5, id);
   }
 
   playLandingChime(): void {
-    if (!this.unlocked || !this.sfxGate) return;
+    if (!this.unlocked || this.muted || !this.sfxGate) return;
     const id = this.sfxGate.play();
     this.sfxGate.rate(0.82, id);
     this.sfxGate.volume(0.55, id);
   }
 
   playImpact(severity = 5): void {
-    if (!this.unlocked || !this.sfxTear) return;
+    if (!this.unlocked || this.muted || !this.sfxTear) return;
     const id = this.sfxTear.play();
     this.sfxTear.rate(0.65, id);
     this.sfxTear.volume(Math.min(0.8, 0.35 + severity * 0.04), id);
   }
 
   playPanelTear(): void {
-    if (this.unlocked) this.sfxTear?.play();
+    if (this.unlocked && !this.muted) this.sfxTear?.play();
   }
 }

@@ -197,6 +197,15 @@ async function bootstrap(): Promise<void> {
     });
   };
 
+  const applyAllSound = (muted: boolean): void => {
+    audio.setMuted(muted);
+    music.setMuted(muted);
+    audio.unlock();
+    if (!muted) audio.playClick();
+    hud.setAllSound(muted);
+    persistRecords();
+  };
+
   hud = new HudOverlay(
     sim.lineWeight,
     sim.lineLengthId,
@@ -277,12 +286,10 @@ async function bootstrap(): Promise<void> {
         persistRecords();
       },
       onToggleMute: () => {
-        audio.unlock();
-        const next = !audio.isMuted();
-        audio.setMuted(next);
-        music.setMuted(next);
-        audio.playClick();
-        persistRecords();
+        applyAllSound(!audio.isMuted());
+      },
+      onSetAllSound: (muted) => {
+        applyAllSound(muted);
       },
       onOpenSetup: () => {
         audio.unlock();
@@ -398,12 +405,15 @@ async function bootstrap(): Promise<void> {
     sim.progressiveTourCompleted
   );
   hud.setMusic(savedData.music);
+  hud.setAllSound(savedData.muted);
   refreshProfileUi();
   hud.setSignedIn(profileService.isSignedIn(), profileService.getActivePilot().callsign);
   window.setInterval(() => {
     void profileService.refreshLeaderboard().then(() => refreshProfileUi());
   }, 8000);
-  hud.update(sim.getTelemetry(), 0);
+  const bootTelemetry = sim.getTelemetry();
+  bootTelemetry.muted = savedData.muted;
+  hud.update(bootTelemetry, 0);
 
   void world.loadModels();
 

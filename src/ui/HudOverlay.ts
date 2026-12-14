@@ -26,6 +26,7 @@ export interface HudCallbacks {
   onRetryStage: () => void;
   onPlayTourAgain: () => void;
   onToggleMute: () => void;
+  onSetAllSound: (muted: boolean) => void;
   onOpenSetup: () => void;
   onDeployDrone: () => void;
   onResetLaunch: () => void;
@@ -50,6 +51,7 @@ export class HudOverlay {
   private selectedLevel: LevelId = 'summit';
   private settings: ControlSettings;
   private music: MusicSettings = { ...DEFAULT_MUSIC_SETTINGS };
+  private allSoundOff = false;
   private settingsOpen = false;
   private profileOpen = false;
   private combosOpen: boolean;
@@ -232,6 +234,7 @@ export class HudOverlay {
     this.syncControlsGuide();
     this.syncCombosButton();
     this.bindMusicControls();
+    this.bindAllSoundControls();
 
     this.btnModeRegular.addEventListener('click', () => {
       if (this.gameMode === 'regular') return;
@@ -545,6 +548,30 @@ export class HudOverlay {
   public setMusic(music: MusicSettings): void {
     this.music = { ...music };
     this.syncMusicControls();
+  }
+
+  public setAllSound(muted: boolean): void {
+    if (this.allSoundOff === muted) return;
+    this.allSoundOff = muted;
+    document.querySelectorAll<HTMLButtonElement>('[data-all-sound]').forEach((btn) => {
+      const active = (btn.dataset.allSound === 'off') === muted;
+      btn.classList.toggle('active', active);
+      btn.setAttribute('aria-pressed', active ? 'true' : 'false');
+    });
+    const label = document.getElementById('set-all-sound-val');
+    if (label) label.textContent = muted ? 'Off' : 'On';
+    this.btnMute.textContent = muted ? 'All Sound: Off' : 'All Sound: On';
+  }
+
+  private bindAllSoundControls(): void {
+    document.querySelectorAll<HTMLButtonElement>('[data-all-sound]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const muted = btn.dataset.allSound === 'off';
+        if (muted === this.allSoundOff) return;
+        this.setAllSound(muted);
+        this.callbacks.onSetAllSound(muted);
+      });
+    });
   }
 
   private bindMusicControls(): void {
@@ -1175,7 +1202,7 @@ export class HudOverlay {
       (t.lineSnagged && t.snagSeverity === 'deep');
     this.btnDroneTop.classList.toggle('drone-ready', needsDrone);
 
-    this.btnMute.textContent = t.muted ? 'Sound: Off' : 'Sound: On';
+    this.setAllSound(t.muted);
 
     if (this.toastTimer > 0) {
       this.toastTimer -= dt;

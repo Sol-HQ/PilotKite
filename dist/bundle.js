@@ -2245,6 +2245,10 @@ import * as THREE4 from "three";
 
 // src/audio.ts
 var import_howler = __toESM(require_howler());
+function outputNode(ctx) {
+  const master = import_howler.Howler.masterGain;
+  return master ?? ctx.destination;
+}
 var AudioEngine = class {
   unlocked = false;
   muted = false;
@@ -2314,6 +2318,14 @@ var AudioEngine = class {
   }
   updateContinuous(params) {
     if (!this.unlocked) return;
+    if (this.muted) {
+      if (this.windLoop && this.windId !== null) this.windLoop.volume(0, this.windId);
+      if (this.oceanLoop && this.oceanId !== null) this.oceanLoop.volume(0, this.oceanId);
+      if (this.flutterLoop && this.flutterId !== null) this.flutterLoop.volume(0, this.flutterId);
+      if (this.tensionHum && this.tensionId !== null) this.tensionHum.volume(0, this.tensionId);
+      if (this.droneBuzz && this.droneId !== null) this.droneBuzz.volume(0, this.droneId);
+      return;
+    }
     const {
       playing,
       windSpeed,
@@ -2354,19 +2366,19 @@ var AudioEngine = class {
     }
   }
   playClick() {
-    if (this.unlocked) this.sfxClick?.play();
+    if (this.unlocked && !this.muted) this.sfxClick?.play();
   }
   playSnap() {
-    if (this.unlocked) this.sfxSnap?.play();
+    if (this.unlocked && !this.muted) this.sfxSnap?.play();
   }
   playSnip() {
-    if (this.unlocked) this.sfxSnip?.play();
+    if (this.unlocked && !this.muted) this.sfxSnip?.play();
   }
   playChirp() {
-    if (this.unlocked) this.sfxChirp?.play();
+    if (this.unlocked && !this.muted) this.sfxChirp?.play();
   }
   playWaterSplash() {
-    if (this.unlocked) this.sfxSplash?.play();
+    if (this.unlocked && !this.muted) this.sfxSplash?.play();
   }
   getAudioContext() {
     if (this.muted) return null;
@@ -2390,7 +2402,7 @@ var AudioEngine = class {
     master.gain.setValueAtTime(1e-4, startTime);
     master.gain.linearRampToValueAtTime(gainPeak, startTime + 8e-3);
     master.gain.exponentialRampToValueAtTime(1e-4, startTime + duration);
-    master.connect(ctx.destination);
+    master.connect(outputNode(ctx));
     const osc1 = ctx.createOscillator();
     osc1.type = "sine";
     osc1.frequency.setValueAtTime(freq, startTime);
@@ -2457,25 +2469,25 @@ var AudioEngine = class {
     });
   }
   playTrickChime(combo = 1) {
-    if (!this.unlocked || !this.sfxGate) return;
+    if (!this.unlocked || this.muted || !this.sfxGate) return;
     const id = this.sfxGate.play();
     this.sfxGate.rate(Math.min(1.5, 1.04 + (combo - 1) * 0.1), id);
     this.sfxGate.volume(0.5, id);
   }
   playLandingChime() {
-    if (!this.unlocked || !this.sfxGate) return;
+    if (!this.unlocked || this.muted || !this.sfxGate) return;
     const id = this.sfxGate.play();
     this.sfxGate.rate(0.82, id);
     this.sfxGate.volume(0.55, id);
   }
   playImpact(severity = 5) {
-    if (!this.unlocked || !this.sfxTear) return;
+    if (!this.unlocked || this.muted || !this.sfxTear) return;
     const id = this.sfxTear.play();
     this.sfxTear.rate(0.65, id);
     this.sfxTear.volume(Math.min(0.8, 0.35 + severity * 0.04), id);
   }
   playPanelTear() {
-    if (this.unlocked) this.sfxTear?.play();
+    if (this.unlocked && !this.muted) this.sfxTear?.play();
   }
 };
 
@@ -2690,7 +2702,7 @@ function howlerContext() {
   if (!Ctx) throw new Error("Web Audio is not available");
   return new Ctx();
 }
-function outputNode(ctx) {
+function outputNode2(ctx) {
   const master = import_howler2.Howler.masterGain;
   return master ?? ctx.destination;
 }
@@ -2760,7 +2772,7 @@ var MusicEngine = class {
     if (!this.gain) {
       this.gain = ctx.createGain();
       this.gain.gain.value = 1e-4;
-      this.gain.connect(outputNode(ctx));
+      this.gain.connect(outputNode2(ctx));
     }
     return this.gain;
   }
@@ -9232,6 +9244,7 @@ var HudOverlay = class {
   selectedLevel = "summit";
   settings;
   music = { ...DEFAULT_MUSIC_SETTINGS };
+  allSoundOff = false;
   settingsOpen = false;
   profileOpen = false;
   combosOpen;
@@ -9390,6 +9403,7 @@ var HudOverlay = class {
     this.syncControlsGuide();
     this.syncCombosButton();
     this.bindMusicControls();
+    this.bindAllSoundControls();
     this.btnModeRegular.addEventListener("click", () => {
       if (this.gameMode === "regular") return;
       this.setGameMode("regular", this.progressiveStageIndex);
@@ -9661,6 +9675,28 @@ var HudOverlay = class {
   setMusic(music) {
     this.music = { ...music };
     this.syncMusicControls();
+  }
+  setAllSound(muted) {
+    if (this.allSoundOff === muted) return;
+    this.allSoundOff = muted;
+    document.querySelectorAll("[data-all-sound]").forEach((btn) => {
+      const active = btn.dataset.allSound === "off" === muted;
+      btn.classList.toggle("active", active);
+      btn.setAttribute("aria-pressed", active ? "true" : "false");
+    });
+    const label = document.getElementById("set-all-sound-val");
+    if (label) label.textContent = muted ? "Off" : "On";
+    this.btnMute.textContent = muted ? "All Sound: Off" : "All Sound: On";
+  }
+  bindAllSoundControls() {
+    document.querySelectorAll("[data-all-sound]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const muted = btn.dataset.allSound === "off";
+        if (muted === this.allSoundOff) return;
+        this.setAllSound(muted);
+        this.callbacks.onSetAllSound(muted);
+      });
+    });
   }
   bindMusicControls() {
     document.querySelectorAll("[data-music-mode]").forEach((btn) => {
@@ -10190,7 +10226,7 @@ var HudOverlay = class {
     this.btnMute.style.display = isPlaying ? "inline-block" : "none";
     const needsDrone = t.kiteStatus === "tangled" || t.kiteStatus === "crashed" || t.kiteStatus === "snapped" || t.lineSnagged && t.snagSeverity === "deep";
     this.btnDroneTop.classList.toggle("drone-ready", needsDrone);
-    this.btnMute.textContent = t.muted ? "Sound: Off" : "Sound: On";
+    this.setAllSound(t.muted);
     if (this.toastTimer > 0) {
       this.toastTimer -= dt;
       if (this.toastTimer <= 0) {
@@ -12833,6 +12869,14 @@ async function bootstrap() {
       music: music.getSettings()
     });
   };
+  const applyAllSound = (muted) => {
+    audio.setMuted(muted);
+    music.setMuted(muted);
+    audio.unlock();
+    if (!muted) audio.playClick();
+    hud.setAllSound(muted);
+    persistRecords();
+  };
   hud = new HudOverlay(
     sim.lineWeight,
     sim.lineLengthId,
@@ -12913,12 +12957,10 @@ async function bootstrap() {
         persistRecords();
       },
       onToggleMute: () => {
-        audio.unlock();
-        const next = !audio.isMuted();
-        audio.setMuted(next);
-        music.setMuted(next);
-        audio.playClick();
-        persistRecords();
+        applyAllSound(!audio.isMuted());
+      },
+      onSetAllSound: (muted) => {
+        applyAllSound(muted);
       },
       onOpenSetup: () => {
         audio.unlock();
@@ -13034,12 +13076,15 @@ async function bootstrap() {
     sim.progressiveTourCompleted
   );
   hud.setMusic(savedData.music);
+  hud.setAllSound(savedData.muted);
   refreshProfileUi();
   hud.setSignedIn(profileService.isSignedIn(), profileService.getActivePilot().callsign);
   window.setInterval(() => {
     void profileService.refreshLeaderboard().then(() => refreshProfileUi());
   }, 8e3);
-  hud.update(sim.getTelemetry(), 0);
+  const bootTelemetry = sim.getTelemetry();
+  bootTelemetry.muted = savedData.muted;
+  hud.update(bootTelemetry, 0);
   void world.loadModels();
   registerAutoSave(() => {
     const active = profileService.getActivePilot();
