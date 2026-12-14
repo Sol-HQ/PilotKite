@@ -358,6 +358,14 @@ async function bootstrap(): Promise<void> {
           updateTouchGamepad(!paused, needsDrone, sim.settings.controlScheme);
         }
       },
+      onControlsOpenChange: () => {
+        paused = hud.isAnyModalOpen();
+        music.setGamePaused(paused);
+        if (sim.screen === 'playing') {
+          const needsDrone = sim.kiteStatus === 'tangled' || sim.kiteStatus === 'crashed' || sim.kiteStatus === 'snapped';
+          updateTouchGamepad(!paused, needsDrone, sim.settings.controlScheme);
+        }
+      },
       onProfileOpenChange: (open: boolean) => {
         paused = hud.isAnyModalOpen();
         music.setGamePaused(paused);
@@ -599,7 +607,14 @@ async function bootstrap(): Promise<void> {
       return;
     }
 
-    if (isTextInput || hud.isProfileOpen()) {
+    if (e.code === 'Escape' && hud.isControlsOpen()) {
+      e.preventDefault();
+      audio.playClick();
+      hud.setControlsOpen(false);
+      return;
+    }
+
+    if (isTextInput || hud.isProfileOpen() || hud.isControlsOpen()) {
       return;
     }
 
@@ -629,7 +644,7 @@ async function bootstrap(): Promise<void> {
       return;
     }
 
-    if (hud.isSettingsOpen() || hud.isPauseOpen()) return;
+    if (hud.isSettingsOpen() || hud.isPauseOpen() || hud.isControlsOpen()) return;
 
     // Quick double-tap walk-back -> Power Run Backward burst (Standard S/↓, Symmetric X/./↓, Mouse S/↓)
     if (!e.repeat && !wasDown && sim.screen === 'playing' && isWalkBackKey(e.code)) {

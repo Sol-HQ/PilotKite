@@ -9291,6 +9291,10 @@ var HudOverlay = class {
   settingsOpen = false;
   profileOpen = false;
   pauseOpen = false;
+  controlsOpen = false;
+  profileTab = "account";
+  reopenPauseAfterModal = false;
+  closingForSwitch = false;
   combosOpen;
   activePilotCallsign = "SkyPilot";
   lastRunWasNewBest = false;
@@ -9300,6 +9304,7 @@ var HudOverlay = class {
   settingsOverlay = document.getElementById("settings-overlay");
   profileOverlay = document.getElementById("profile-overlay");
   pauseOverlay = document.getElementById("pause-overlay");
+  controlsOverlay = document.getElementById("controls-overlay");
   btnModeRegular = document.getElementById("btn-mode-regular");
   btnModeProgressive = document.getElementById("btn-mode-progressive");
   titleLocationLabel = document.getElementById("title-location-label");
@@ -9337,11 +9342,31 @@ var HudOverlay = class {
   titleControlsLegend = document.getElementById("title-controls-legend");
   btnStart = document.getElementById("btn-start");
   btnTitleSettings = document.getElementById("btn-title-settings");
+  btnTitleControls = document.getElementById("btn-title-controls");
   btnTitleProfile = document.getElementById("btn-title-profile");
+  btnTitleLeaderboard = document.getElementById("btn-title-leaderboard");
+  btnTitleLeaderboard2 = document.getElementById("btn-title-leaderboard-2");
   btnPilotTop = document.getElementById("btn-pilot-top");
+  btnLeaderboardTop = document.getElementById("btn-leaderboard-top");
+  btnControlsTop = document.getElementById("btn-controls-top");
   btnGameoverProfile = document.getElementById("btn-gameover-profile");
   btnProfileClose = document.getElementById("btn-profile-close");
   btnProfileX = document.getElementById("btn-profile-x");
+  btnProfileTabAccount = document.getElementById("btn-profile-tab-account");
+  btnProfileTabLeaderboard = document.getElementById("btn-profile-tab-leaderboard");
+  profileTabAccount = document.getElementById("profile-tab-account");
+  profileTabLeaderboard = document.getElementById("profile-tab-leaderboard");
+  profileOverlayTitle = document.getElementById("profile-overlay-title");
+  profileOverlaySub = document.getElementById("profile-overlay-sub");
+  controlsOverlaySub = document.getElementById("controls-overlay-sub");
+  controlsFlightList = document.getElementById("controls-flight-list");
+  controlsTricksList = document.getElementById("controls-tricks-list");
+  btnControlsClose = document.getElementById("btn-controls-close");
+  btnControlsX = document.getElementById("btn-controls-x");
+  btnControlsOpenSettings = document.getElementById("btn-controls-open-settings");
+  btnPauseFab = document.getElementById("btn-pause-fab");
+  btnPauseControls = document.getElementById("btn-pause-controls");
+  btnPauseLeaderboard = document.getElementById("btn-pause-leaderboard");
   pilotAuthSignedOut = document.getElementById("pilot-auth-signed-out");
   pilotAuthSignedIn = document.getElementById("pilot-auth-signed-in");
   pilotSessionName = document.getElementById("pilot-session-name");
@@ -9467,15 +9492,53 @@ var HudOverlay = class {
       () => this.callbacks.onLaunch(this.selectedLine, this.selectedLength, this.selectedLevel)
     );
     this.btnTitleSettings.addEventListener("click", () => this.setSettingsOpen(true));
-    this.btnTitleProfile.addEventListener("click", () => this.setProfileOpen(true));
-    this.btnPilotTop.addEventListener("click", () => this.setProfileOpen(true));
-    this.btnGameoverProfile.addEventListener("click", () => this.setProfileOpen(true));
+    this.btnTitleControls?.addEventListener("click", () => this.setControlsOpen(true));
+    this.btnTitleProfile.addEventListener("click", () => this.openAccount());
+    this.btnTitleLeaderboard?.addEventListener("click", () => this.openLeaderboard());
+    this.btnTitleLeaderboard2?.addEventListener("click", () => this.openLeaderboard());
+    this.btnPilotTop.addEventListener("click", () => this.openAccount());
+    this.btnLeaderboardTop?.addEventListener("click", () => this.openLeaderboard());
+    this.btnControlsTop?.addEventListener("click", () => this.setControlsOpen(true));
+    this.btnGameoverProfile.addEventListener("click", () => this.openLeaderboard());
     this.btnProfileClose.addEventListener("click", () => this.setProfileOpen(false));
     this.btnProfileX.addEventListener("click", () => this.setProfileOpen(false));
+    this.btnProfileTabAccount?.addEventListener("click", () => this.setProfileTab("account"));
+    this.btnProfileTabLeaderboard?.addEventListener("click", () => this.setProfileTab("leaderboard"));
     this.profileOverlay.addEventListener("click", (e) => {
       if (e.target === this.profileOverlay) {
         this.setProfileOpen(false);
       }
+    });
+    this.btnControlsClose?.addEventListener("click", () => this.setControlsOpen(false));
+    this.btnControlsX?.addEventListener("click", () => this.setControlsOpen(false));
+    this.btnControlsOpenSettings?.addEventListener("click", () => {
+      this.setControlsOpen(false);
+      this.setSettingsOpen(true);
+    });
+    this.controlsOverlay?.addEventListener("click", (e) => {
+      if (e.target === this.controlsOverlay) {
+        this.setControlsOpen(false);
+      }
+    });
+    this.controlsOverlay?.querySelectorAll("#controls-scheme-row [data-scheme]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const scheme = btn.dataset.scheme;
+        if (!scheme || scheme === this.settings.controlScheme) return;
+        this.settings = { ...this.settings, controlScheme: scheme };
+        this.syncSettingsControls();
+        this.syncControlsGuide();
+        this.syncControlsOverlay();
+        this.callbacks.onSettingsChange({ ...this.settings });
+      });
+    });
+    this.btnPauseFab?.addEventListener("click", () => this.togglePause());
+    this.btnPauseControls?.addEventListener("click", () => {
+      this.reopenPauseAfterModal = true;
+      this.setControlsOpen(true);
+    });
+    this.btnPauseLeaderboard?.addEventListener("click", () => {
+      this.reopenPauseAfterModal = true;
+      this.openLeaderboard();
     });
     this.btnAuthModeSignIn.addEventListener("click", () => this.setAuthMode("signin"));
     this.btnAuthModeCreate.addEventListener("click", () => this.setAuthMode("create"));
@@ -9557,7 +9620,7 @@ var HudOverlay = class {
     this.btnRescueInline.addEventListener("click", () => this.callbacks.onDeployDrone());
     this.btnPauseResume.addEventListener("click", () => this.setPauseOpen(false));
     this.btnPauseSettings.addEventListener("click", () => {
-      this.setPauseOpen(false);
+      this.reopenPauseAfterModal = true;
       this.setSettingsOpen(true);
     });
     this.pauseOverlay.addEventListener("click", (e) => {
@@ -9674,32 +9737,91 @@ var HudOverlay = class {
   isProfileOpen() {
     return this.profileOpen;
   }
+  isControlsOpen() {
+    return this.controlsOpen;
+  }
   isAnyModalOpen() {
-    return this.settingsOpen || this.profileOpen || this.pauseOpen;
+    return this.settingsOpen || this.profileOpen || this.pauseOpen || this.controlsOpen;
+  }
+  syncPauseButtons() {
+    const open = this.pauseOpen;
+    this.btnPause.textContent = open ? "\u25B6 Resume" : "\u23F8 Pause";
+    this.btnPause.classList.toggle("is-paused", open);
+    if (this.btnPauseFab) {
+      this.btnPauseFab.classList.toggle("is-paused", open);
+      const label = this.btnPauseFab.querySelector("span:not(.pause-fab-esc)");
+      if (label) label.textContent = open ? "\u25B6 Resume" : "\u23F8 Pause";
+    }
+  }
+  setProfileTab(tab) {
+    this.profileTab = tab;
+    const onBoard = tab === "leaderboard";
+    this.btnProfileTabAccount?.classList.toggle("active", !onBoard);
+    this.btnProfileTabLeaderboard?.classList.toggle("active", onBoard);
+    this.btnProfileTabAccount?.setAttribute("aria-selected", String(!onBoard));
+    this.btnProfileTabLeaderboard?.setAttribute("aria-selected", String(onBoard));
+    this.profileTabAccount?.classList.toggle("hidden", onBoard);
+    this.profileTabLeaderboard?.classList.toggle("hidden", !onBoard);
+    if (this.profileOverlayTitle) {
+      this.profileOverlayTitle.textContent = onBoard ? "Shared Leaderboard" : "Pilot Logbook";
+    }
+    if (this.profileOverlaySub) {
+      this.profileOverlaySub.textContent = onBoard ? "View every pilot score. Sign in on the Account tab to save your flights." : "Create a password so only you can sign in with your callsign. Scores stay on the shared leaderboard.";
+    }
+  }
+  openLeaderboard() {
+    this.setProfileTab("leaderboard");
+    this.setProfileOpen(true);
+  }
+  openAccount() {
+    this.setProfileTab("account");
+    this.setProfileOpen(true);
+  }
+  maybeReopenPause() {
+    if (this.closingForSwitch || !this.reopenPauseAfterModal) return;
+    if (this.settingsOpen || this.profileOpen || this.controlsOpen || this.pauseOpen) return;
+    this.reopenPauseAfterModal = false;
+    this.setPauseOpen(true);
+  }
+  closeModalsForSwitch(keep) {
+    this.closingForSwitch = true;
+    if (keep !== "pause" && this.pauseOpen) {
+      this.reopenPauseAfterModal = true;
+      this.setPauseOpen(false);
+    }
+    if (keep !== "settings" && this.settingsOpen) this.setSettingsOpen(false);
+    if (keep !== "controls" && this.controlsOpen) this.setControlsOpen(false);
+    if (keep !== "profile" && this.profileOpen) this.setProfileOpen(false);
+    this.closingForSwitch = false;
   }
   setSettingsOpen(open) {
     if (this.settingsOpen === open) return;
-    if (open && this.profileOpen) {
-      this.setProfileOpen(false);
-    }
-    if (open && this.pauseOpen) {
-      this.setPauseOpen(false);
-    }
+    if (open) this.closeModalsForSwitch("settings");
     this.settingsOpen = open;
     this.settingsOverlay.classList.toggle("hidden", !open);
     this.callbacks.onSettingsOpenChange(open);
+    if (!open) this.maybeReopenPause();
+  }
+  setControlsOpen(open) {
+    if (this.controlsOpen === open) return;
+    if (open) {
+      this.closeModalsForSwitch("controls");
+      this.syncControlsOverlay();
+    }
+    this.controlsOpen = open;
+    this.controlsOverlay?.classList.toggle("hidden", !open);
+    this.callbacks.onControlsOpenChange(open);
+    if (!open) this.maybeReopenPause();
   }
   setPauseOpen(open) {
     if (this.pauseOpen === open) return;
-    if (open && this.profileOpen) {
-      this.setProfileOpen(false);
-    }
-    if (open && this.settingsOpen) {
-      this.setSettingsOpen(false);
+    if (open) {
+      this.reopenPauseAfterModal = false;
+      this.closeModalsForSwitch("pause");
     }
     this.pauseOpen = open;
     this.pauseOverlay.classList.toggle("hidden", !open);
-    this.btnPause.textContent = open ? "Resume" : "Pause";
+    this.syncPauseButtons();
     this.callbacks.onPauseOpenChange(open);
   }
   togglePause() {
@@ -9707,22 +9829,18 @@ var HudOverlay = class {
   }
   setProfileOpen(open) {
     if (this.profileOpen === open) return;
-    if (open && this.settingsOpen) {
-      this.setSettingsOpen(false);
-    }
-    if (open && this.pauseOpen) {
-      this.setPauseOpen(false);
-    }
+    if (open) this.closeModalsForSwitch("profile");
     this.profileOpen = open;
     this.profileOverlay.classList.toggle("hidden", !open);
     this.pilotSigninError.textContent = "";
-    if (open && this.pilotAuthSignedIn.classList.contains("auth-hidden")) {
+    if (open && this.profileTab === "account" && this.pilotAuthSignedIn.classList.contains("auth-hidden")) {
       setTimeout(() => this.pilotCallsignInput.focus(), 40);
     } else if (!open) {
       this.pilotCallsignInput.blur();
       this.pilotPasswordInput.blur();
     }
     this.callbacks.onProfileOpenChange(open);
+    if (!open) this.maybeReopenPause();
   }
   setAuthMode(mode) {
     this.authMode = mode;
@@ -10000,8 +10118,100 @@ var HudOverlay = class {
       this.comboKeyFade.innerHTML = `<kbd>4</kbd>`;
       this.comboKeyStall.innerHTML = `Fast \u2192 <kbd>Space</kbd>`;
       this.hudControlsHint.textContent = "A/D: Steer  \u2022  W/S: Walk (2\xD7 S Power Run)  \u2022  Q/E: Sidestep  \u2022  Space: Pull/Flare  \u2022  F+A/D: Axel  \u2022  1\u20135: Tricks  \u2022  T: Drone  \u2022  R: Reset";
-      this.titleControlsLegend.innerHTML = "<strong>Active Controls (Standard):</strong> <strong>A/D</strong> Steer \u2022 <strong>W/S</strong> Walk (<strong>2\xD7 S</strong> Power Run) \u2022 <strong>Q/E</strong> Sidestep \u2022 <strong>Space</strong> Pull/Flare \u2022 <strong>F + A/D</strong> Axel (<strong>1\u20135</strong> Tricks) \u2022 <strong>Tab</strong> Settings";
+      this.titleControlsLegend.innerHTML = "<strong>Active Controls (Standard):</strong> <strong>A/D</strong> Steer \u2022 <strong>W/S</strong> Walk (<strong>2\xD7 S</strong> Power Run) \u2022 <strong>Q/E</strong> Sidestep \u2022 <strong>Space</strong> Pull/Flare \u2022 <strong>F + A/D</strong> Axel (<strong>1\u20135</strong> Tricks) \u2022 <strong>Esc</strong> Pause \u2022 <strong>Tab</strong> Settings";
     }
+    this.syncControlsOverlay();
+  }
+  syncControlsOverlay() {
+    if (!this.controlsFlightList || !this.controlsTricksList) return;
+    const scheme = this.settings.controlScheme;
+    const schemeLabel = scheme === "dualsense" ? "PS5 DualSense" : scheme === "symmetric" ? "Symmetric Two-Handed" : scheme === "mouse" ? "Mouse Flight" : "Standard Keyboard";
+    if (this.controlsOverlaySub) {
+      this.controlsOverlaySub.textContent = `Active preset: ${schemeLabel}. Switch presets below or in Settings.`;
+    }
+    this.controlsOverlay?.querySelectorAll("#controls-scheme-row [data-scheme]").forEach((btn) => {
+      btn.classList.toggle("active", btn.dataset.scheme === scheme);
+    });
+    let flight = [];
+    let tricks = [];
+    if (scheme === "dualsense") {
+      flight = [
+        { name: "Steer / Pitch", desc: "Fly the kite across the wind window.", keys: "<kbd>L-Stick</kbd>" },
+        { name: "Walk / Strafe", desc: "Move the pilot on the ground.", keys: "<kbd>R-Stick</kbd> \u2022 <kbd>R3</kbd> Sprint" },
+        { name: "Line Pull", desc: "Analog tension on each handle.", keys: "<kbd>L2</kbd> / <kbd>R2</kbd>" },
+        { name: "Pop / Launch", desc: "Recover or pop the kite up.", keys: "<kbd>L1</kbd>" },
+        { name: "Rescue Drone", desc: "Untangle or recover a crash.", keys: "<kbd>R1</kbd>" },
+        { name: "Reset Launch", desc: "Fresh kite at the launch spot.", keys: "<kbd>Touchpad</kbd>" }
+      ];
+      tricks = [
+        { name: "Axel 360\xB0", desc: "Flat belly spin after a stall.", keys: "<kbd>\u2715</kbd> Cross" },
+        { name: "Snap Stall", desc: "Dump air and park nose up.", keys: "<kbd>\u25CB</kbd> Circle" },
+        { name: "Fade", desc: "Belly up, nose toward you.", keys: "<kbd>\u25A1</kbd> Square" },
+        { name: "Turtle", desc: "Belly up, nose away \u2014 hold.", keys: "<kbd>\u25B3</kbd> Triangle" },
+        { name: "Lazy Susan", desc: "Full spin while turtled.", keys: "Turtle \u2192 <kbd>\u2715</kbd> or <kbd>D-Pad</kbd>" },
+        { name: "Power Dive / 360", desc: "Carve hard through the power zone.", keys: "Center window + carve" }
+      ];
+    } else if (scheme === "symmetric") {
+      flight = [
+        { name: "Turn Kite", desc: "Left / right handle turns.", keys: "<kbd>S</kbd> / <kbd>;</kbd>" },
+        { name: "Walk Forward", desc: "Give ground toward the kite.", keys: "<kbd>W</kbd> / <kbd>P</kbd> / <kbd>\u2191</kbd>" },
+        { name: "Walk Back / Power Run", desc: "Gain ground; double-tap for a burst.", keys: "<kbd>X</kbd> / <kbd>.</kbd> / <kbd>\u2193</kbd>" },
+        { name: "Strafe", desc: "Sidestep left / right.", keys: `<kbd>A</kbd> / <kbd>'</kbd> \u2022 <kbd>\u2190</kbd><kbd>\u2192</kbd>` },
+        { name: "Sprint", desc: "Hold to walk faster.", keys: "Hold <kbd>Shift</kbd>" },
+        { name: "Drone / Reset", desc: "Rescue or relaunch.", keys: "<kbd>T</kbd> / <kbd>R</kbd>" }
+      ];
+      tricks = [
+        { name: "Axel 360\xB0", desc: "Flat belly spin after a stall.", keys: "<kbd>Q</kbd>" },
+        { name: "Snap Stall", desc: "Dump air and park nose up.", keys: "<kbd>Space</kbd> / <kbd>S</kbd>+<kbd>;</kbd>" },
+        { name: "Fade", desc: "Belly up, nose toward you.", keys: "<kbd>E</kbd>" },
+        { name: "Turtle", desc: "Belly up, nose away \u2014 hold.", keys: "<kbd>F</kbd>" },
+        { name: "Lazy Susan", desc: "Full spin while turtled.", keys: "Turtle \u2192 <kbd>S</kbd> or <kbd>;</kbd>" },
+        { name: "Power Dive / 360", desc: "Carve hard through the power zone.", keys: "Center window + carve" }
+      ];
+    } else if (scheme === "mouse") {
+      flight = [
+        { name: "Steer Path", desc: "Guide the kite with the pointer.", keys: "<kbd>Move</kbd> / Hold <kbd>LMB</kbd>" },
+        { name: "Walk", desc: "Give / gain ground; double-tap S for power run.", keys: "<kbd>W</kbd>/<kbd>S</kbd> \u2022 <kbd>\u2191</kbd>/<kbd>\u2193</kbd>" },
+        { name: "Sidestep", desc: "Strafe left / right.", keys: "<kbd>A</kbd>/<kbd>D</kbd> \u2022 <kbd>\u2190</kbd>/<kbd>\u2192</kbd>" },
+        { name: "Sprint", desc: "Hold to walk faster.", keys: "Hold <kbd>Shift</kbd>" },
+        { name: "Pop Launch", desc: "Pop the kite into flight.", keys: "<kbd>Wheel \u2191</kbd> \u2022 <kbd>Ctrl+Click</kbd>" },
+        { name: "Drone / Reset", desc: "Rescue or relaunch.", keys: "<kbd>T</kbd> / <kbd>R</kbd>" }
+      ];
+      tricks = [
+        { name: "Axel 360\xB0", desc: "Flat belly spin after a stall.", keys: "<kbd>Tap LMB</kbd>" },
+        { name: "Snap Stall", desc: "Dump air and park nose up.", keys: "<kbd>Right-Click</kbd>" },
+        { name: "Fade", desc: "Belly up, nose toward you.", keys: "<kbd>Mid-Click</kbd> \u2022 <kbd>Shift+LMB</kbd>" },
+        { name: "Turtle", desc: "Belly up, nose away \u2014 hold.", keys: "<kbd>Wheel \u2193</kbd> \u2022 <kbd>Ctrl+Click</kbd>" },
+        { name: "Lazy Susan", desc: "Full spin while turtled.", keys: "Turtle \u2192 <kbd>Tap LMB</kbd>" },
+        { name: "Power Dive / 360", desc: "Carve hard through the power zone.", keys: "Center window + carve" }
+      ];
+    } else {
+      flight = [
+        { name: "Steer", desc: "Turn the kite left / right.", keys: "<kbd>A</kbd> / <kbd>D</kbd> \u2022 <kbd>\u2190</kbd>/<kbd>\u2192</kbd>" },
+        { name: "Walk", desc: "Give / gain ground; double-tap S for power run.", keys: "<kbd>W</kbd> / <kbd>S</kbd>" },
+        { name: "Sidestep", desc: "Strafe left / right.", keys: "<kbd>Q</kbd> / <kbd>E</kbd>" },
+        { name: "Sprint", desc: "Hold to walk faster.", keys: "Hold <kbd>Shift</kbd>" },
+        { name: "Pull / Flare / Launch", desc: "Dual-line pull and recoveries.", keys: "<kbd>Space</kbd>" },
+        { name: "Slack Wrist Pop", desc: "Pop slack into the lines.", keys: "<kbd>F</kbd>" },
+        { name: "Drone / Reset", desc: "Rescue or relaunch.", keys: "<kbd>T</kbd> / <kbd>R</kbd>" }
+      ];
+      tricks = [
+        { name: "Axel 360\xB0", desc: "Flat belly spin after a stall.", keys: "<kbd>F</kbd>+<kbd>A</kbd> or <kbd>D</kbd> \u2022 <kbd>1</kbd>/<kbd>2</kbd>" },
+        { name: "Snap Stall", desc: "Dump air and park nose up.", keys: "Fast flight \u2192 <kbd>Space</kbd>" },
+        { name: "Fade", desc: "Belly up, nose toward you.", keys: "<kbd>4</kbd>" },
+        { name: "Turtle", desc: "Belly up, nose away \u2014 hold \u22652s.", keys: "Tap <kbd>F</kbd> \u2022 <kbd>3</kbd>" },
+        { name: "Lazy Susan", desc: "Full spin while turtled.", keys: "Turtle \u2192 <kbd>A</kbd> or <kbd>D</kbd> \u2022 <kbd>5</kbd>" },
+        { name: "Power Dive / 360", desc: "Carve hard through the power zone.", keys: "Center window + carve" }
+      ];
+    }
+    const renderRows = (rows) => rows.map(
+      (r) => `<div class="controls-trick-row">
+            <div><span class="controls-trick-name">${r.name}</span><span class="controls-trick-desc">${r.desc}</span></div>
+            <div class="controls-trick-keys">${r.keys}</div>
+          </div>`
+    ).join("");
+    this.controlsFlightList.innerHTML = renderRows(flight);
+    this.controlsTricksList.innerHTML = renderRows(tricks);
   }
   syncSettingsControls() {
     this.setLevelVal.textContent = LEVEL_SPECS[this.selectedLevel].name;
@@ -10279,7 +10489,7 @@ var HudOverlay = class {
   update(t, dt) {
     const isPlaying = t.screen === "playing";
     const isProg = t.gameMode === "progressive";
-    const anyModal = this.settingsOpen || this.profileOpen;
+    const anyModal = this.settingsOpen || this.profileOpen || this.controlsOpen;
     if (this.progressiveHighestUnlocked !== t.progressiveHighestUnlocked || this.progressiveTourCompleted !== t.progressiveTourCompleted || this.gameMode !== t.gameMode || this.progressiveStageIndex !== t.progressiveStageIndex) {
       this.gameMode = t.gameMode;
       this.progressiveStageIndex = t.progressiveStageIndex;
@@ -10300,6 +10510,8 @@ var HudOverlay = class {
     this.hudBottom.style.visibility = isPlaying ? "visible" : "hidden";
     this.hudProgressiveBar.classList.toggle("visible", isPlaying && isProg && !anyModal);
     this.btnPilotTop.style.display = isPlaying ? "inline-block" : "none";
+    if (this.btnLeaderboardTop) this.btnLeaderboardTop.style.display = isPlaying ? "inline-block" : "none";
+    if (this.btnControlsTop) this.btnControlsTop.style.display = isPlaying ? "inline-block" : "none";
     this.btnLocation.style.display = isPlaying && !isProg ? "inline-block" : "none";
     this.btnSetup.style.display = isPlaying ? "inline-block" : "none";
     this.btnResetLaunch.style.display = isPlaying ? "inline-block" : "none";
@@ -10309,8 +10521,15 @@ var HudOverlay = class {
     this.btnPause.style.display = isPlaying ? "inline-block" : "none";
     this.btnSettings.style.display = isPlaying ? "inline-block" : "none";
     this.btnMute.style.display = isPlaying ? "inline-block" : "none";
+    this.btnPauseFab?.classList.toggle(
+      "visible",
+      isPlaying && (!anyModal || this.pauseOpen)
+    );
     if (!isPlaying && this.pauseOpen) {
       this.setPauseOpen(false);
+    }
+    if (!isPlaying && this.controlsOpen) {
+      this.setControlsOpen(false);
     }
     const needsDrone = t.kiteStatus === "tangled" || t.kiteStatus === "crashed" || t.kiteStatus === "snapped" || t.lineSnagged && t.snagSeverity === "deep";
     this.btnDroneTop.classList.toggle("drone-ready", needsDrone);
@@ -13117,6 +13336,14 @@ async function bootstrap() {
           updateTouchGamepad(!paused, needsDrone, sim.settings.controlScheme);
         }
       },
+      onControlsOpenChange: () => {
+        paused = hud.isAnyModalOpen();
+        music.setGamePaused(paused);
+        if (sim.screen === "playing") {
+          const needsDrone = sim.kiteStatus === "tangled" || sim.kiteStatus === "crashed" || sim.kiteStatus === "snapped";
+          updateTouchGamepad(!paused, needsDrone, sim.settings.controlScheme);
+        }
+      },
       onProfileOpenChange: (open) => {
         paused = hud.isAnyModalOpen();
         music.setGamePaused(paused);
@@ -13332,7 +13559,13 @@ async function bootstrap() {
       hud.setProfileOpen(false);
       return;
     }
-    if (isTextInput || hud.isProfileOpen()) {
+    if (e.code === "Escape" && hud.isControlsOpen()) {
+      e.preventDefault();
+      audio.playClick();
+      hud.setControlsOpen(false);
+      return;
+    }
+    if (isTextInput || hud.isProfileOpen() || hud.isControlsOpen()) {
       return;
     }
     audio.unlock();
@@ -13358,7 +13591,7 @@ async function bootstrap() {
       hud.toggleSettings();
       return;
     }
-    if (hud.isSettingsOpen() || hud.isPauseOpen()) return;
+    if (hud.isSettingsOpen() || hud.isPauseOpen() || hud.isControlsOpen()) return;
     if (!e.repeat && !wasDown && sim.screen === "playing" && isWalkBackKey(e.code)) {
       const nowMs = performance.now();
       if (nowMs - lastWalkBackTapTime <= 340) {

@@ -276,6 +276,7 @@
       pointer-events: auto;
       flex-wrap: wrap;
       justify-content: flex-end;
+      max-width: min(520px, 58vw);
     }
 
     .btn-craft {
@@ -291,6 +292,164 @@
       box-shadow: 0 3px 10px rgba(34, 42, 48, 0.16);
       transition: transform 0.1s ease, background 0.15s ease;
       white-space: nowrap;
+    }
+
+    .btn-craft.btn-pause-primary {
+      border-color: #9a3a22;
+      background: linear-gradient(180deg, #e25a3a 0%, #c4432b 100%);
+      color: #fffaf2;
+      font-weight: 800;
+      font-size: 13px;
+      padding: 7px 14px;
+      letter-spacing: 0.04em;
+      box-shadow: 0 4px 14px rgba(196, 67, 43, 0.35);
+    }
+
+    .btn-craft.btn-pause-primary:hover {
+      background: linear-gradient(180deg, #ef6a48 0%, #d14d33 100%);
+      color: #fffaf2;
+    }
+
+    .btn-craft.btn-pause-primary.is-paused {
+      border-color: #125c42;
+      background: linear-gradient(180deg, #27a87a 0%, #1b855f 100%);
+      box-shadow: 0 4px 14px rgba(20, 108, 76, 0.34);
+    }
+
+    /* Large always-visible Pause control while flying */
+    #btn-pause-fab {
+      position: fixed;
+      top: clamp(12px, 2.2vh, 22px);
+      right: clamp(12px, 2vw, 22px);
+      z-index: 40;
+      pointer-events: auto;
+      display: none;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      min-width: 118px;
+      min-height: 48px;
+      padding: 10px 18px;
+      border-radius: 14px;
+      border: 2.5px solid #fff3dc;
+      background: linear-gradient(180deg, #e25a3a 0%, #c4432b 100%);
+      color: #fffaf2;
+      font-family: 'VarelaUI', sans-serif;
+      font-size: 16px;
+      font-weight: 800;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      cursor: pointer;
+      box-shadow: 0 8px 24px rgba(34, 42, 48, 0.35), inset 0 1px 0 rgba(255, 255, 255, 0.35);
+      transition: transform 0.12s ease, filter 0.15s ease, background 0.15s ease;
+    }
+
+    #btn-pause-fab:hover {
+      filter: brightness(1.06);
+      transform: translateY(-1px);
+    }
+
+    #btn-pause-fab:active {
+      transform: translateY(1px);
+    }
+
+    #btn-pause-fab.visible {
+      display: inline-flex;
+    }
+
+    #btn-pause-fab.is-paused {
+      background: linear-gradient(180deg, #27a87a 0%, #1b855f 100%);
+      border-color: #e8fff4;
+    }
+
+    #btn-pause-fab .pause-fab-esc {
+      font-size: 10px;
+      font-weight: 700;
+      letter-spacing: 0.04em;
+      opacity: 0.92;
+      text-transform: none;
+      border: 1px solid rgba(255, 250, 242, 0.55);
+      border-radius: 6px;
+      padding: 1px 5px;
+    }
+
+    .profile-tab-row {
+      display: flex;
+      gap: 6px;
+      margin: 4px 0 10px;
+    }
+
+    .profile-tab-btn {
+      flex: 1;
+      font-family: 'VarelaUI', sans-serif;
+      font-size: 13px;
+      font-weight: 700;
+      padding: 7px 10px;
+      border-radius: 10px;
+      border: 2px solid rgba(68, 53, 39, 0.35);
+      background: rgba(255, 253, 248, 0.85);
+      color: #3a3027;
+      cursor: pointer;
+    }
+
+    .profile-tab-btn.active {
+      border-color: #178691;
+      background: #e9f9fa;
+      color: #0e5860;
+    }
+
+    .profile-tab-panel.hidden {
+      display: none;
+    }
+
+    .controls-guide-grid {
+      display: grid;
+      gap: 8px;
+    }
+
+    .controls-trick-row {
+      display: grid;
+      grid-template-columns: minmax(0, 1.1fr) minmax(0, 1.4fr);
+      gap: 8px;
+      align-items: start;
+      padding: 8px 10px;
+      border-radius: 10px;
+      border: 1.5px solid rgba(77, 60, 45, 0.22);
+      background: rgba(255, 253, 248, 0.86);
+    }
+
+    .controls-trick-name {
+      font-weight: 800;
+      color: #241d17;
+      font-size: 13px;
+    }
+
+    .controls-trick-desc {
+      display: block;
+      margin-top: 2px;
+      font-size: 11px;
+      color: #5c4e41;
+      font-weight: 500;
+    }
+
+    .controls-trick-keys {
+      font-size: 12.5px;
+      color: #1f3f45;
+      text-align: right;
+    }
+
+    #controls-overlay .journal-panel {
+      max-width: min(720px, 96vw);
+      max-height: min(92vh, 900px);
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+    }
+
+    #controls-overlay .profile-scroll {
+      overflow: auto;
+      flex: 1 1 auto;
+      padding-right: 2px;
     }
 
     .btn-craft:hover {
@@ -1736,13 +1895,15 @@
         </div>
 
         <div class="hud-actions">
-          <button class="btn-craft" id="btn-pilot-top" type="button" title="Pilot Profile &amp; Leaderboard">Pilot: SkyPilot</button>
+          <button class="btn-craft btn-pause-primary" id="btn-pause" type="button" title="Pause flight [Esc]">⏸ Pause</button>
+          <button class="btn-craft" id="btn-leaderboard-top" type="button" title="View shared leaderboard">Leaderboard</button>
+          <button class="btn-craft" id="btn-controls-top" type="button" title="All controls and tricks">Controls &amp; Tricks</button>
+          <button class="btn-craft" id="btn-settings" type="button" title="Open Settings [Tab]">Settings</button>
+          <button class="btn-craft" id="btn-pilot-top" type="button" title="Pilot Profile &amp; Sign-In">Pilot: SkyPilot</button>
           <button class="btn-craft" id="btn-location" type="button">Pass</button>
           <button class="btn-craft active" id="btn-combos" type="button" title="Toggle Key &amp; Trick Guide [C]">Key Guide [C]</button>
           <button class="btn-craft" id="btn-drone-top" type="button">Drone [T]</button>
           <button class="btn-craft btn-reset-launch" id="btn-reset-launch" type="button">Reset [R]</button>
-          <button class="btn-craft" id="btn-pause" type="button" title="Pause [Esc]">Pause</button>
-          <button class="btn-craft" id="btn-settings" type="button" title="Open Settings &amp; Control Presets [Tab]">Settings / Controls</button>
           <button class="btn-craft" id="btn-setup" type="button">Line Set</button>
           <button class="btn-craft" id="btn-mute" type="button">All Sound: On</button>
         </div>
@@ -1841,7 +2002,8 @@
             <span class="pilot-callsign-badge" id="title-pilot-callsign">Pilot: SkyPilot</span>
             <span class="pilot-strip-meta" id="title-pilot-meta">Best 0 • Max Combo 1.0x • 0 Flights</span>
           </div>
-          <button class="btn-pilot-switch" id="btn-title-profile" type="button">Pilot Sign-In &amp; Scores</button>
+          <button class="btn-pilot-switch" id="btn-title-leaderboard" type="button">Leaderboard</button>
+          <button class="btn-pilot-switch" id="btn-title-profile" type="button">Pilot Sign-In</button>
         </div>
 
         <div class="setup-section-label">Mode</div>
@@ -1922,7 +2084,9 @@
         </div>
         <div class="title-actions">
           <button class="btn-primary" id="btn-start" type="button">Launch Kite</button>
-          <button class="btn-title-secondary" id="btn-title-settings" type="button">Settings / Controls</button>
+          <button class="btn-title-secondary" id="btn-title-controls" type="button">Controls &amp; Tricks</button>
+          <button class="btn-title-secondary" id="btn-title-settings" type="button">Settings</button>
+          <button class="btn-title-secondary" id="btn-title-leaderboard-2" type="button">Leaderboard</button>
         </div>
         <div class="controls-legend" id="title-controls-legend">
           <strong>Active Controls (Standard):</strong> <strong>A or D</strong> Steer • <strong>W/S</strong> Walk Fwd/Back • <strong>Space</strong> Pull/Flare • <strong>F + A or D</strong> Axel (or <strong>1–5</strong> Tricks) • <strong>Esc</strong> Pause • <strong>Tab</strong> Settings
@@ -1934,84 +2098,94 @@
     <div class="overlay-backdrop hidden" id="profile-overlay">
       <div class="journal-panel">
         <div class="settings-header-bar">
-          <h2 class="game-title" style="font-size: 25px; margin-bottom: 2px;">Pilot Logbook &amp; Leaderboard</h2>
-          <p class="game-subtitle" style="margin-bottom: 4px; font-size: 12.5px;">Create a password so only you can sign in with your callsign. Scores stay on the shared leaderboard.</p>
+          <h2 class="game-title" style="font-size: 25px; margin-bottom: 2px;" id="profile-overlay-title">Pilot Logbook &amp; Leaderboard</h2>
+          <p class="game-subtitle" style="margin-bottom: 4px; font-size: 12.5px;" id="profile-overlay-sub">Create a password so only you can sign in with your callsign. Scores stay on the shared leaderboard.</p>
           <button class="settings-close-x" id="btn-profile-x" type="button" title="Close" aria-label="Close Pilot Logbook">✕</button>
         </div>
 
+        <div class="profile-tab-row" role="tablist" aria-label="Logbook sections">
+          <button class="profile-tab-btn active" id="btn-profile-tab-account" type="button" role="tab" aria-selected="true">Account</button>
+          <button class="profile-tab-btn" id="btn-profile-tab-leaderboard" type="button" role="tab" aria-selected="false">Leaderboard</button>
+        </div>
+
         <div class="profile-scroll">
-          <div id="pilot-auth-signed-out">
-            <div class="setup-section-label" style="margin-top: 2px;">Pilot account</div>
-            <div class="auth-mode-row">
-              <button class="auth-mode-btn active" id="btn-auth-mode-signin" type="button">Sign in</button>
-              <button class="auth-mode-btn" id="btn-auth-mode-create" type="button">Create account</button>
-            </div>
-            <form class="signin-form" id="pilot-signin-form" autocomplete="off">
-              <input
-                class="callsign-input"
-                id="pilot-callsign-input"
-                type="text"
-                maxlength="18"
-                autocomplete="username"
-                spellcheck="false"
-                placeholder="Callsign (e.g. RidgeHawk)"
-                aria-label="Pilot Callsign"
-              >
-              <input
-                class="callsign-input"
-                id="pilot-password-input"
-                type="password"
-                maxlength="72"
-                autocomplete="current-password"
-                placeholder="Password"
-                aria-label="Password"
-              >
-              <div id="pilot-confirm-wrap" class="auth-hidden">
+          <div id="profile-tab-account" class="profile-tab-panel" role="tabpanel">
+            <div id="pilot-auth-signed-out">
+              <div class="setup-section-label" style="margin-top: 2px;">Pilot account</div>
+              <div class="auth-mode-row">
+                <button class="auth-mode-btn active" id="btn-auth-mode-signin" type="button">Sign in</button>
+                <button class="auth-mode-btn" id="btn-auth-mode-create" type="button">Create account</button>
+              </div>
+              <form class="signin-form" id="pilot-signin-form" autocomplete="off">
                 <input
                   class="callsign-input"
-                  id="pilot-password-confirm"
+                  id="pilot-callsign-input"
+                  type="text"
+                  maxlength="18"
+                  autocomplete="username"
+                  spellcheck="false"
+                  placeholder="Callsign (e.g. RidgeHawk)"
+                  aria-label="Pilot Callsign"
+                >
+                <input
+                  class="callsign-input"
+                  id="pilot-password-input"
                   type="password"
                   maxlength="72"
-                  autocomplete="new-password"
-                  placeholder="Confirm password"
-                  aria-label="Confirm password"
+                  autocomplete="current-password"
+                  placeholder="Password"
+                  aria-label="Password"
                 >
+                <div id="pilot-confirm-wrap" class="auth-hidden">
+                  <input
+                    class="callsign-input"
+                    id="pilot-password-confirm"
+                    type="password"
+                    maxlength="72"
+                    autocomplete="new-password"
+                    placeholder="Confirm password"
+                    aria-label="Confirm password"
+                  >
+                </div>
+                <button class="btn-primary" id="btn-pilot-signin" type="submit" style="font-size: 15px; padding: 8px 18px;">Sign in</button>
+              </form>
+              <div class="signin-note" id="pilot-signin-note">Sign in with the password you created for this callsign. Scores save to the shared leaderboard while you are signed in.</div>
+              <div class="signin-error" id="pilot-signin-error" role="alert"></div>
+            </div>
+
+            <div id="pilot-auth-signed-in" class="auth-hidden">
+              <div class="session-bar">
+                <span>Signed in as <strong id="pilot-session-name">SkyPilot</strong></span>
+                <button class="auth-mode-btn" id="btn-pilot-signout" type="button">Sign out</button>
               </div>
-              <button class="btn-primary" id="btn-pilot-signin" type="submit" style="font-size: 15px; padding: 8px 18px;">Sign in</button>
-            </form>
-            <div class="signin-note" id="pilot-signin-note">Sign in with the password you created for this callsign. Scores save to the shared leaderboard while you are signed in.</div>
-            <div class="signin-error" id="pilot-signin-error" role="alert"></div>
-          </div>
+            </div>
 
-          <div id="pilot-auth-signed-in" class="auth-hidden">
-            <div class="session-bar">
-              <span>Signed in as <strong id="pilot-session-name">SkyPilot</strong></span>
-              <button class="auth-mode-btn" id="btn-pilot-signout" type="button">Sign out</button>
-            </div>
-          </div>
-
-          <div class="setup-section-label">Active Pilot: <span id="profile-active-name">SkyPilot</span></div>
-          <div class="pilot-stats-bar">
-            <div class="pilot-stat-pill">
-              <span>High Score</span>
-              <strong id="profile-stat-best">0</strong>
-            </div>
-            <div class="pilot-stat-pill">
-              <span>Best Combo</span>
-              <strong id="profile-stat-combo">0 (1.0x)</strong>
-            </div>
-            <div class="pilot-stat-pill">
-              <span>Best Air Time</span>
-              <strong id="profile-stat-time">0:00</strong>
-            </div>
-            <div class="pilot-stat-pill">
-              <span>Total Flights</span>
-              <strong id="profile-stat-flights">0</strong>
+            <div class="setup-section-label">Active Pilot: <span id="profile-active-name">SkyPilot</span></div>
+            <div class="pilot-stats-bar">
+              <div class="pilot-stat-pill">
+                <span>High Score</span>
+                <strong id="profile-stat-best">0</strong>
+              </div>
+              <div class="pilot-stat-pill">
+                <span>Best Combo</span>
+                <strong id="profile-stat-combo">0 (1.0x)</strong>
+              </div>
+              <div class="pilot-stat-pill">
+                <span>Best Air Time</span>
+                <strong id="profile-stat-time">0:00</strong>
+              </div>
+              <div class="pilot-stat-pill">
+                <span>Total Flights</span>
+                <strong id="profile-stat-flights">0</strong>
+              </div>
             </div>
           </div>
 
-          <div class="setup-section-label">Pilot Leaderboard</div>
-          <div class="leaderboard-list" id="profile-leaderboard-list"></div>
+          <div id="profile-tab-leaderboard" class="profile-tab-panel hidden" role="tabpanel">
+            <div class="setup-section-label" style="margin-top: 2px;">Shared Pilot Leaderboard</div>
+            <p class="signin-note" style="margin-bottom: 8px;">Anyone can view scores here. Sign in on the Account tab to save your own flights.</p>
+            <div class="leaderboard-list" id="profile-leaderboard-list"></div>
+          </div>
         </div>
 
         <div class="settings-footer">
@@ -2020,14 +2194,68 @@
       </div>
     </div>
 
+    <!-- Controls & Tricks Overlay -->
+    <div class="overlay-backdrop hidden" id="controls-overlay">
+      <div class="journal-panel">
+        <div class="settings-header-bar">
+          <h2 class="game-title" style="font-size: 26px; margin-bottom: 2px;">Controls &amp; Tricks</h2>
+          <p class="game-subtitle" style="margin-bottom: 4px; font-size: 13px;" id="controls-overlay-sub">Every flight control and trick input for your active preset.</p>
+          <button class="settings-close-x" id="btn-controls-x" type="button" title="Close" aria-label="Close Controls">✕</button>
+        </div>
+        <div class="profile-scroll">
+          <div class="setup-section-label">Active Preset</div>
+          <div class="preset-row" id="controls-scheme-row" style="margin-bottom: 10px;">
+            <button class="preset-btn active" data-scheme="standard" type="button">Standard</button>
+            <button class="preset-btn" data-scheme="symmetric" type="button">2-Hand</button>
+            <button class="preset-btn" data-scheme="dualsense" type="button">PS5</button>
+            <button class="preset-btn" data-scheme="mouse" type="button">Mouse</button>
+          </div>
+          <div class="setup-section-label">Flight Controls</div>
+          <div class="controls-guide-grid" id="controls-flight-list"></div>
+          <div class="setup-section-label" style="margin-top: 12px;">Tricks — What To Press</div>
+          <div class="controls-guide-grid" id="controls-tricks-list"></div>
+          <div class="setup-section-label" style="margin-top: 12px;">Menus</div>
+          <div class="controls-guide-grid">
+            <div class="controls-trick-row">
+              <div>
+                <span class="controls-trick-name">Pause</span>
+                <span class="controls-trick-desc">Freezes flight. Big Pause button (top-right) or Esc.</span>
+              </div>
+              <div class="controls-trick-keys"><kbd>Esc</kbd> • on-screen Pause</div>
+            </div>
+            <div class="controls-trick-row">
+              <div>
+                <span class="controls-trick-name">Settings</span>
+                <span class="controls-trick-desc">Wind, lines, sound, sensitivity, bridle.</span>
+              </div>
+              <div class="controls-trick-keys"><kbd>Tab</kbd> • Settings button</div>
+            </div>
+            <div class="controls-trick-row">
+              <div>
+                <span class="controls-trick-name">Leaderboard</span>
+                <span class="controls-trick-desc">View shared scores anytime.</span>
+              </div>
+              <div class="controls-trick-keys">Leaderboard button</div>
+            </div>
+          </div>
+        </div>
+        <div class="settings-footer">
+          <button class="btn-title-secondary" id="btn-controls-open-settings" type="button">Open Settings</button>
+          <button class="btn-primary" id="btn-controls-close" type="button" style="font-size: 16px; padding: 8px 22px;">Done</button>
+        </div>
+      </div>
+    </div>
+
     <!-- Pause Overlay -->
     <div class="overlay-backdrop hidden" id="pause-overlay">
-      <div class="journal-panel" style="padding: 18px 22px; max-width: 420px; text-align: center;">
+      <div class="journal-panel" style="padding: 18px 22px; max-width: 460px; text-align: center;">
         <h2 class="game-title" style="font-size: 28px; margin-bottom: 6px;">Paused</h2>
-        <p class="game-subtitle" style="margin-bottom: 14px; font-size: 13px;">Flight is frozen. Resume anytime — Esc also works.</p>
+        <p class="game-subtitle" style="margin-bottom: 14px; font-size: 13px;">Flight is frozen. Click Resume or press Esc.</p>
         <div class="title-actions" style="justify-content: center; flex-wrap: wrap; gap: 8px;">
           <button class="btn-primary" id="btn-pause-resume" type="button">Resume</button>
-          <button class="btn-title-secondary" id="btn-pause-settings" type="button">Settings / Controls</button>
+          <button class="btn-title-secondary" id="btn-pause-controls" type="button">Controls &amp; Tricks</button>
+          <button class="btn-title-secondary" id="btn-pause-leaderboard" type="button">Leaderboard</button>
+          <button class="btn-title-secondary" id="btn-pause-settings" type="button">Settings</button>
         </div>
       </div>
     </div>
@@ -2227,7 +2455,12 @@
     </div>
   </div>
 
+  <button id="btn-pause-fab" type="button" title="Pause flight [Esc]" aria-label="Pause">
+    <span>⏸ Pause</span>
+    <span class="pause-fab-esc">Esc</span>
+  </button>
+
   <input class="music-file-input" id="music-file-input" type="file" accept=".mp3,.wav,.ogg,audio/mpeg,audio/wav,audio/ogg" tabindex="-1" aria-hidden="true">
-  <script type="module" src="dist/bundle.js?v=20261214-tricks"></script>
+  <script type="module" src="dist/bundle.js?v=20261214-menus"></script>
 </body>
 </html>
