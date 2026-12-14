@@ -1,0 +1,1306 @@
+import type { LeaderboardEntry, PilotProfile } from '../services/profileService';
+import {
+  DEFAULT_CONTROL_SETTINGS,
+  LEVEL_SPECS,
+  LINE_LENGTH_SPECS,
+  LINE_SPECS,
+  PROGRESSIVE_STAGES,
+  evaluateLineWindMatch,
+  type ControlSchemeId,
+  type ControlSettings,
+  type GameMode,
+  type LevelId,
+  type LineLengthId,
+  type LineWeightId,
+  type TelemetryState,
+} from '../types';
+
+export interface HudCallbacks {
+  onSelectMode: (mode: GameMode, stageIndex: number) => void;
+  onSelectLine: (weight: LineWeightId) => void;
+  onSelectLength: (lengthId: LineLengthId) => void;
+  onSelectLevel: (levelId: LevelId) => void;
+  onLaunch: (weight: LineWeightId, lengthId: LineLengthId, levelId: LevelId) => void;
+  onNextStage: () => void;
+  onRetryStage: () => void;
+  onPlayTourAgain: () => void;
+  onToggleMute: () => void;
+  onOpenSetup: () => void;
+  onDeployDrone: () => void;
+  onResetLaunch: () => void;
+  onSettingsChange: (settings: ControlSettings) => void;
+  onSettingsOpenChange: (open: boolean) => void;
+  onProfileOpenChange: (open: boolean) => void;
+  onSignInPilot: (callsign: string) => void;
+  onSelectPilot: (pilotId: string) => void;
+  onDeletePilot: (pilotId: string) => void;
+}
+
+export class HudOverlay {
+  private gameMode: GameMode = 'regular';
+  private progressiveStageIndex = 0;
+  private progressiveHighestUnlocked = 0;
+  private progressiveTourCompleted = false;
+  private lastProgressiveStatus: TelemetryState['progressiveStatus'] = 'none';
+  private selectedLine: LineWeightId = 'medium';
+  private selectedLength: LineLengthId = 'standard';
+  private selectedLevel: LevelId = 'summit';
+  private settings: ControlSettings;
+  private settingsOpen = false;
+  private profileOpen = false;
+  private combosOpen: boolean;
+  private activePilotCallsign = 'SkyPilot';
+  private lastRunWasNewBest = false;
+  private callbacks: HudCallbacks;
+
+  private titleOverlay = document.getElementById('title-overlay') as HTMLElement;
+  private gameoverOverlay = document.getElementById('gameover-overlay') as HTMLElement;
+  private settingsOverlay = document.getElementById('settings-overlay') as HTMLElement;
+  private profileOverlay = document.getElementById('profile-overlay') as HTMLElement;
+  private btnModeRegular = document.getElementById('btn-mode-regular') as HTMLButtonElement;
+  private btnModeProgressive = document.getElementById('btn-mode-progressive') as HTMLButtonElement;
+  private titleLocationLabel = document.getElementById('title-location-label') as HTMLElement;
+  private titleLevelGrid = document.getElementById('title-level-grid') as HTMLElement;
+  private titleLineGrid = document.getElementById('title-line-grid') as HTMLElement;
+  private titleLengthGrid = document.getElementById('title-length-grid') as HTMLElement;
+  private titleLineAdvisor = document.getElementById('title-line-advisor') as HTMLElement;
+  private titleAdvisorBadge = document.getElementById('title-advisor-badge') as HTMLElement;
+  private titleAdvisorText = document.getElementById('title-advisor-text') as HTMLElement;
+  private gameoverLineGrid = document.getElementById('gameover-line-grid') as HTMLElement;
+  private gameoverLengthGrid = document.getElementById('gameover-length-grid') as HTMLElement;
+  private gameoverLineAdvisor = document.getElementById('gameover-line-advisor') as HTMLElement;
+  private gameoverAdvisorBadge = document.getElementById('gameover-advisor-badge') as HTMLElement;
+  private gameoverAdvisorText = document.getElementById('gameover-advisor-text') as HTMLElement;
+  private gameoverStageBadge = document.getElementById('gameover-stage-badge') as HTMLElement;
+  private gameoverHintBox = document.getElementById('gameover-hint-box') as HTMLElement;
+  private gameoverSwapLabel = document.getElementById('gameover-swap-label') as HTMLElement;
+  private summaryBestLabel = document.getElementById('summary-best-label') as HTMLElement;
+  private btnNextStage = document.getElementById('btn-next-stage') as HTMLButtonElement;
+  private btnGameoverSetup = document.getElementById('btn-gameover-setup') as HTMLButtonElement;
+
+  private hudProgressiveBar = document.getElementById('hud-progressive-bar') as HTMLElement;
+  private progStageTitle = document.getElementById('prog-stage-title') as HTMLElement;
+  private progWindTag = document.getElementById('prog-wind-tag') as HTMLElement;
+  private progScoreText = document.getElementById('prog-score-text') as HTMLElement;
+  private progTimerText = document.getElementById('prog-timer-text') as HTMLElement;
+  private progFill = document.getElementById('prog-fill') as HTMLElement;
+
+  private combosPanel = document.getElementById('hud-combos-panel') as HTMLElement;
+  private combosBodyControls = document.getElementById('combos-body-controls') as HTMLElement;
+  private comboKeyAxel = document.getElementById('combo-key-axel') as HTMLElement;
+  private comboKeyTurtle = document.getElementById('combo-key-turtle') as HTMLElement;
+  private comboKeyLazy = document.getElementById('combo-key-lazy') as HTMLElement;
+  private comboKeyFade = document.getElementById('combo-key-fade') as HTMLElement;
+  private comboKeyStall = document.getElementById('combo-key-stall') as HTMLElement;
+  private hudControlsHint = document.getElementById('hud-controls-hint') as HTMLElement;
+  private titleControlsLegend = document.getElementById('title-controls-legend') as HTMLElement;
+
+  private btnStart = document.getElementById('btn-start') as HTMLButtonElement;
+  private btnTitleSettings = document.getElementById('btn-title-settings') as HTMLButtonElement;
+  private btnTitleProfile = document.getElementById('btn-title-profile') as HTMLButtonElement;
+  private btnPilotTop = document.getElementById('btn-pilot-top') as HTMLButtonElement;
+  private btnGameoverProfile = document.getElementById('btn-gameover-profile') as HTMLButtonElement;
+  private btnProfileClose = document.getElementById('btn-profile-close') as HTMLButtonElement;
+  private btnProfileX = document.getElementById('btn-profile-x') as HTMLButtonElement;
+  private pilotSigninForm = document.getElementById('pilot-signin-form') as HTMLFormElement;
+  private pilotCallsignInput = document.getElementById('pilot-callsign-input') as HTMLInputElement;
+  private pilotSigninError = document.getElementById('pilot-signin-error') as HTMLElement;
+  private titlePilotCallsign = document.getElementById('title-pilot-callsign') as HTMLElement;
+  private titlePilotMeta = document.getElementById('title-pilot-meta') as HTMLElement;
+  private profileActiveName = document.getElementById('profile-active-name') as HTMLElement;
+  private profileStatBest = document.getElementById('profile-stat-best') as HTMLElement;
+  private profileStatCombo = document.getElementById('profile-stat-combo') as HTMLElement;
+  private profileStatTime = document.getElementById('profile-stat-time') as HTMLElement;
+  private profileStatFlights = document.getElementById('profile-stat-flights') as HTMLElement;
+  private profileLeaderboardList = document.getElementById('profile-leaderboard-list') as HTMLElement;
+  private summaryPilotName = document.getElementById('summary-pilot-name') as HTMLElement;
+  private gameoverNewBest = document.getElementById('gameover-new-best') as HTMLElement;
+
+  private btnRelaunch = document.getElementById('btn-relaunch') as HTMLButtonElement;
+  private btnDroneGameover = document.getElementById('btn-drone-gameover') as HTMLButtonElement;
+  private btnResetLaunch = document.getElementById('btn-reset-launch') as HTMLButtonElement;
+  private btnDroneTop = document.getElementById('btn-drone-top') as HTMLButtonElement;
+  private btnLocation = document.getElementById('btn-location') as HTMLButtonElement;
+  private btnCombos = document.getElementById('btn-combos') as HTMLButtonElement;
+  private btnCombosClose = document.getElementById('btn-combos-close') as HTMLButtonElement;
+  private btnSetup = document.getElementById('btn-setup') as HTMLButtonElement;
+  private btnSettings = document.getElementById('btn-settings') as HTMLButtonElement;
+  private btnMute = document.getElementById('btn-mute') as HTMLButtonElement;
+  private btnRescueInline = document.getElementById('btn-rescue-inline') as HTMLButtonElement;
+  private btnResetInline = document.getElementById('btn-reset-inline') as HTMLButtonElement;
+
+  private btnSettingsClose = document.getElementById('btn-settings-close') as HTMLButtonElement;
+  private btnSettingsReset = document.getElementById('btn-settings-reset') as HTMLButtonElement;
+  private setLevelVal = document.getElementById('set-level-val') as HTMLElement;
+  private setWindSlider = document.getElementById('set-wind') as HTMLInputElement;
+  private setWindVal = document.getElementById('set-wind-val') as HTMLElement;
+  private setSchemeVal = document.getElementById('set-scheme-val') as HTMLElement;
+  private setSchemeDesc = document.getElementById('set-scheme-desc') as HTMLElement;
+  private setLengthVal = document.getElementById('set-length-val') as HTMLElement;
+  private setWeightVal = document.getElementById('set-weight-val') as HTMLElement;
+  private setSensSlider = document.getElementById('set-sens') as HTMLInputElement;
+  private setSensVal = document.getElementById('set-sens-val') as HTMLElement;
+  private setDeadzoneSlider = document.getElementById('set-deadzone') as HTMLInputElement;
+  private setDeadzoneVal = document.getElementById('set-deadzone-val') as HTMLElement;
+  private setInvertBtn = document.getElementById('set-invert-btn') as HTMLButtonElement;
+  private setBridleSlider = document.getElementById('set-bridle') as HTMLInputElement;
+  private setBridleVal = document.getElementById('set-bridle-val') as HTMLElement;
+
+  private hudScore = document.getElementById('hud-score') as HTMLElement;
+  private hudCombo = document.getElementById('hud-combo') as HTMLElement;
+  private hudBest = document.getElementById('hud-best') as HTMLElement;
+  private hudAirspeed = document.getElementById('hud-airspeed') as HTMLElement;
+  private hudAltitude = document.getElementById('hud-altitude') as HTMLElement;
+  private hudWindArrow = document.getElementById('hud-wind-arrow') as HTMLElement;
+  private hudWindSpeed = document.getElementById('hud-wind-speed') as HTMLElement;
+  private hudWindDesc = document.getElementById('hud-wind-desc') as HTMLElement;
+
+  private hudAlert = document.getElementById('hud-alert') as HTMLElement;
+  private hudAlertText = document.getElementById('hud-alert-text') as HTMLElement;
+  private hudToast = document.getElementById('hud-toast') as HTMLElement;
+  private hudToastText = document.getElementById('hud-toast-text') as HTMLElement;
+
+  private hudLineLabel = document.getElementById('hud-line-label') as HTMLElement;
+  private hudTensionVal = document.getElementById('hud-tension-val') as HTMLElement;
+  private hudTensionFill = document.getElementById('hud-tension-fill') as HTMLElement;
+  private hudLrTension = document.getElementById('hud-lr-tension') as HTMLElement;
+  private hudPilotStance = document.getElementById('hud-pilot-stance') as HTMLElement;
+  private hudPitch = document.getElementById('hud-pitch') as HTMLElement;
+  private hudLength = document.getElementById('hud-length') as HTMLElement;
+  private hudWraps = document.getElementById('hud-wraps') as HTMLElement;
+  private hudLineHealth = document.getElementById('hud-line-health') as HTMLElement;
+  private hudIntegrity = document.getElementById('hud-integrity') as HTMLElement;
+
+  private hudTelemetry = document.getElementById('hud-telemetry') as HTMLElement;
+  private hudBottom = document.getElementById('hud-bottom') as HTMLElement;
+
+  private gameoverTitle = document.getElementById('gameover-title') as HTMLElement;
+  private gameoverReason = document.getElementById('gameover-reason') as HTMLElement;
+  private summaryScore = document.getElementById('summary-score') as HTMLElement;
+  private summaryBest = document.getElementById('summary-best') as HTMLElement;
+  private summaryTime = document.getElementById('summary-time') as HTMLElement;
+  private summaryFeats = document.getElementById('summary-feats') as HTMLElement;
+
+  private toastTimer = 0;
+
+  constructor(
+    initialLine: LineWeightId,
+    initialLength: LineLengthId,
+    initialLevel: LevelId,
+    initialSettings: ControlSettings,
+    callbacks: HudCallbacks,
+    initialMode: GameMode = 'regular',
+    initialStageIndex = 0,
+    initialHighestUnlocked = 0,
+    initialTourCompleted = false
+  ) {
+    this.gameMode = initialMode;
+    this.progressiveStageIndex = initialStageIndex;
+    this.progressiveHighestUnlocked = initialHighestUnlocked;
+    this.progressiveTourCompleted = initialTourCompleted;
+    this.selectedLine = initialLine;
+    this.selectedLength = initialLength;
+    this.selectedLevel = initialLevel;
+    this.settings = { ...initialSettings };
+    this.callbacks = callbacks;
+    this.combosOpen = window.innerWidth >= 600;
+
+    this.renderLevelCards(this.titleLevelGrid);
+    this.renderLengthCards(this.titleLengthGrid);
+    this.renderLengthCards(this.gameoverLengthGrid);
+    this.renderLineCards(this.titleLineGrid);
+    this.renderLineCards(this.gameoverLineGrid);
+    this.syncModeUi();
+    this.syncSettingsControls();
+    this.syncControlsGuide();
+    this.syncCombosButton();
+
+    this.btnModeRegular.addEventListener('click', () => {
+      if (this.gameMode === 'regular') return;
+      this.setGameMode('regular', this.progressiveStageIndex);
+      this.callbacks.onSelectMode('regular', this.progressiveStageIndex);
+    });
+    this.btnModeProgressive.addEventListener('click', () => {
+      if (this.gameMode === 'progressive') return;
+      this.setGameMode('progressive', this.progressiveStageIndex);
+      this.callbacks.onSelectMode('progressive', this.progressiveStageIndex);
+    });
+
+    this.btnStart.addEventListener('click', () =>
+      this.callbacks.onLaunch(this.selectedLine, this.selectedLength, this.selectedLevel)
+    );
+    this.btnTitleSettings.addEventListener('click', () => this.setSettingsOpen(true));
+    this.btnTitleProfile.addEventListener('click', () => this.setProfileOpen(true));
+    this.btnPilotTop.addEventListener('click', () => this.setProfileOpen(true));
+    this.btnGameoverProfile.addEventListener('click', () => this.setProfileOpen(true));
+    this.btnProfileClose.addEventListener('click', () => this.setProfileOpen(false));
+    this.btnProfileX.addEventListener('click', () => this.setProfileOpen(false));
+    this.profileOverlay.addEventListener('click', (e) => {
+      if (e.target === this.profileOverlay) {
+        this.setProfileOpen(false);
+      }
+    });
+    this.pilotSigninForm.addEventListener('submit', (e) => {
+      e.preventDefault();
+      const val = this.pilotCallsignInput.value.trim();
+      if (val.length < 2) {
+        this.pilotSigninError.textContent = 'Please enter at least 2 characters for your Pilot Callsign.';
+        return;
+      }
+      this.pilotSigninError.textContent = '';
+      this.callbacks.onSignInPilot(val);
+      this.pilotCallsignInput.value = '';
+    });
+
+    this.btnNextStage.addEventListener('click', () => this.callbacks.onNextStage());
+    this.btnGameoverSetup.addEventListener('click', () => {
+      this.setSettingsOpen(false);
+      this.setProfileOpen(false);
+      this.callbacks.onOpenSetup();
+    });
+    this.btnRelaunch.addEventListener('click', () => {
+      if (this.gameMode === 'progressive') {
+        if (this.lastProgressiveStatus === 'tour_complete') {
+          this.callbacks.onPlayTourAgain();
+        } else {
+          this.callbacks.onRetryStage();
+        }
+      } else {
+        this.callbacks.onLaunch(this.selectedLine, this.selectedLength, this.selectedLevel);
+      }
+    });
+    this.btnDroneGameover.addEventListener('click', () => this.callbacks.onDeployDrone());
+    this.btnDroneTop.addEventListener('click', () => this.callbacks.onDeployDrone());
+    this.btnResetLaunch.addEventListener('click', () => this.callbacks.onResetLaunch());
+    this.btnResetInline.addEventListener('click', () => this.callbacks.onResetLaunch());
+    this.btnLocation.addEventListener('click', () => {
+      if (this.gameMode === 'progressive') return;
+      const order: LevelId[] = ['summit', 'pass', 'beach'];
+      const next = order[(order.indexOf(this.selectedLevel) + 1) % order.length];
+      this.setSelectedLevel(next);
+      this.callbacks.onSelectLevel(next);
+      this.showToast(`Switched to ${LEVEL_SPECS[next].name}`, 'info');
+    });
+    this.btnCombos.addEventListener('click', () => this.toggleCombos());
+    this.btnCombosClose.addEventListener('click', () => this.setCombosOpen(false));
+    this.btnSetup.addEventListener('click', () => {
+      this.setSettingsOpen(false);
+      this.setProfileOpen(false);
+      this.callbacks.onOpenSetup();
+    });
+    this.btnSettings.addEventListener('click', () => this.toggleSettings());
+    this.btnMute.addEventListener('click', () => this.callbacks.onToggleMute());
+    this.btnRescueInline.addEventListener('click', () => this.callbacks.onDeployDrone());
+
+    this.btnSettingsClose.addEventListener('click', () => this.setSettingsOpen(false));
+    document.getElementById('btn-settings-x')?.addEventListener('click', () => this.setSettingsOpen(false));
+    this.settingsOverlay.addEventListener('click', (e) => {
+      if (e.target === this.settingsOverlay) {
+        this.setSettingsOpen(false);
+      }
+    });
+    this.btnSettingsReset.addEventListener('click', () => {
+      this.settings = { ...DEFAULT_CONTROL_SETTINGS };
+      this.syncSettingsControls();
+      this.syncControlsGuide();
+      this.callbacks.onSettingsChange({ ...this.settings });
+    });
+
+    this.setWindSlider.addEventListener('input', () => {
+      this.settings.practiceWindMph = parseInt(this.setWindSlider.value, 10);
+      this.syncSettingsControls();
+      this.syncLineAdvisor();
+      this.callbacks.onSettingsChange({ ...this.settings });
+    });
+
+    this.setSensSlider.addEventListener('input', () => {
+      this.settings.steerSensitivity = parseFloat(this.setSensSlider.value);
+      this.syncSettingsControls();
+      this.callbacks.onSettingsChange({ ...this.settings });
+    });
+
+    this.setDeadzoneSlider.addEventListener('input', () => {
+      this.settings.deadzone = parseFloat(this.setDeadzoneSlider.value);
+      this.syncSettingsControls();
+      this.callbacks.onSettingsChange({ ...this.settings });
+    });
+
+    this.setInvertBtn.addEventListener('click', () => {
+      this.settings.invertPitch = !this.settings.invertPitch;
+      this.syncSettingsControls();
+      this.callbacks.onSettingsChange({ ...this.settings });
+    });
+
+    this.setBridleSlider.addEventListener('input', () => {
+      this.settings.bridlePresetDeg = parseInt(this.setBridleSlider.value, 10);
+      this.syncSettingsControls();
+      this.callbacks.onSettingsChange({ ...this.settings });
+    });
+
+    document.querySelectorAll<HTMLButtonElement>('.preset-btn[data-level]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const lvl = (btn.dataset.level ?? 'pass') as LevelId;
+        this.setSelectedLevel(lvl);
+        this.callbacks.onSelectLevel(lvl);
+      });
+    });
+
+    document.querySelectorAll<HTMLButtonElement>('[data-scheme]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const scheme = (btn.dataset.scheme ?? 'standard') as ControlSchemeId;
+        if (this.settings.controlScheme !== scheme) {
+          this.settings.controlScheme = scheme;
+          this.syncSettingsControls();
+          this.syncControlsGuide();
+          this.callbacks.onSettingsChange({ ...this.settings });
+          const label =
+            scheme === 'dualsense'
+              ? 'Controls: PS5 DualSense'
+              : scheme === 'symmetric'
+                ? 'Controls: Symmetric Two-Handed'
+                : scheme === 'mouse'
+                  ? 'Controls: Mouse Flight'
+                  : 'Controls: Standard Keyboard';
+          this.showToast(label, 'info');
+        }
+      });
+    });
+
+    document.querySelectorAll<HTMLButtonElement>('.preset-btn[data-bridle]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const deg = parseInt(btn.dataset.bridle ?? '24', 10);
+        this.settings.bridlePresetDeg = deg;
+        this.syncSettingsControls();
+        this.callbacks.onSettingsChange({ ...this.settings });
+      });
+    });
+
+    document.querySelectorAll<HTMLButtonElement>('.preset-btn[data-length]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const len = (btn.dataset.length ?? 'standard') as LineLengthId;
+        this.setSelectedLength(len);
+        this.callbacks.onSelectLength(len);
+      });
+    });
+
+    document.querySelectorAll<HTMLButtonElement>('.preset-btn[data-weight]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const w = (btn.dataset.weight ?? 'medium') as LineWeightId;
+        this.setSelectedLine(w);
+        this.callbacks.onSelectLine(w);
+      });
+    });
+  }
+
+  public setControlScheme(scheme: ControlSchemeId): void {
+    this.settings.controlScheme = scheme;
+    this.syncSettingsControls();
+    this.syncControlsGuide();
+  }
+
+  public setGamepadStatus(connected: boolean, name: string | null): void {
+    const titlePill = document.getElementById('title-gamepad-pill');
+    const settingsPill = document.getElementById('settings-gamepad-pill');
+    const isDualSense = Boolean(name && /dualsense|054c|playstation|wireless controller|sony/i.test(name));
+    if (titlePill) {
+      titlePill.textContent = connected ? (isDualSense ? 'Connected' : 'Pad Ready') : 'USB / BT';
+      titlePill.classList.toggle('connected', connected);
+    }
+    if (settingsPill) {
+      settingsPill.textContent = connected
+        ? isDualSense
+          ? 'DualSense Connected'
+          : 'Controller Connected'
+        : 'No Controller';
+      settingsPill.classList.toggle('connected', connected);
+    }
+  }
+
+  public isSettingsOpen(): boolean {
+    return this.settingsOpen;
+  }
+
+  public isProfileOpen(): boolean {
+    return this.profileOpen;
+  }
+
+  public isAnyModalOpen(): boolean {
+    return this.settingsOpen || this.profileOpen;
+  }
+
+  public setSettingsOpen(open: boolean): void {
+    if (this.settingsOpen === open) return;
+    if (open && this.profileOpen) {
+      this.setProfileOpen(false);
+    }
+    this.settingsOpen = open;
+    this.settingsOverlay.classList.toggle('hidden', !open);
+    this.callbacks.onSettingsOpenChange(open);
+  }
+
+  public setProfileOpen(open: boolean): void {
+    if (this.profileOpen === open) return;
+    if (open && this.settingsOpen) {
+      this.setSettingsOpen(false);
+    }
+    this.profileOpen = open;
+    this.profileOverlay.classList.toggle('hidden', !open);
+    this.pilotSigninError.textContent = '';
+    if (open) {
+      setTimeout(() => this.pilotCallsignInput.focus(), 40);
+    } else {
+      this.pilotCallsignInput.blur();
+    }
+    this.callbacks.onProfileOpenChange(open);
+  }
+
+  public setNewBestFlag(isNewBest: boolean): void {
+    this.lastRunWasNewBest = isNewBest;
+  }
+
+  public syncPilotProfile(pilot: PilotProfile, leaderboard: LeaderboardEntry[]): void {
+    this.activePilotCallsign = pilot.callsign;
+    this.titlePilotCallsign.textContent = `Pilot: ${pilot.callsign}`;
+    this.titlePilotMeta.textContent = `Best ${pilot.stats.highScore} • Max Combo ${pilot.stats.bestCombo} (${pilot.stats.bestComboMultiplier.toFixed(1)}x) • ${pilot.stats.totalFlights} Flights`;
+    this.btnPilotTop.textContent = `Pilot: ${pilot.callsign}`;
+    this.summaryPilotName.textContent = pilot.callsign;
+
+    this.profileActiveName.textContent = pilot.callsign;
+    this.profileStatBest.textContent = String(pilot.stats.highScore);
+    this.profileStatCombo.textContent = `${pilot.stats.bestCombo} (${pilot.stats.bestComboMultiplier.toFixed(1)}x)`;
+    this.profileStatTime.textContent = formatTime(pilot.stats.bestFlightTimeSec);
+    this.profileStatFlights.textContent = String(pilot.stats.totalFlights);
+
+    this.profileLeaderboardList.innerHTML = '';
+    for (const entry of leaderboard) {
+      const row = document.createElement('div');
+      row.className = `lb-row${entry.isCurrent ? ' active-pilot' : ''}`;
+
+      const left = document.createElement('div');
+      left.className = 'lb-left';
+
+      const rank = document.createElement('span');
+      rank.className = 'lb-rank';
+      rank.textContent = `#${entry.rank}`;
+
+      const nameWrap = document.createElement('div');
+      nameWrap.className = 'lb-name-wrap';
+
+      const nameEl = document.createElement('div');
+      nameEl.className = 'lb-name';
+      nameEl.textContent = entry.callsign;
+      if (entry.isCurrent) {
+        const tag = document.createElement('span');
+        tag.className = 'lb-active-tag';
+        tag.textContent = 'Active';
+        nameEl.appendChild(tag);
+      }
+
+      const subEl = document.createElement('div');
+      subEl.className = 'lb-sub';
+      subEl.textContent = `Best Combo ${entry.bestCombo} (${entry.bestComboMultiplier.toFixed(1)}x) • ${formatTime(entry.bestFlightTimeSec)} • ${entry.totalFlights} flights`;
+
+      nameWrap.appendChild(nameEl);
+      nameWrap.appendChild(subEl);
+      left.appendChild(rank);
+      left.appendChild(nameWrap);
+
+      const right = document.createElement('div');
+      right.className = 'lb-right';
+
+      const scoreEl = document.createElement('span');
+      scoreEl.className = 'lb-score';
+      scoreEl.textContent = String(entry.highScore);
+      right.appendChild(scoreEl);
+
+      if (!entry.isCurrent) {
+        const selBtn = document.createElement('button');
+        selBtn.type = 'button';
+        selBtn.className = 'btn-lb-select';
+        selBtn.textContent = 'Select';
+        selBtn.addEventListener('click', () => this.callbacks.onSelectPilot(entry.id));
+        right.appendChild(selBtn);
+      }
+
+      if (leaderboard.length > 1) {
+        const delBtn = document.createElement('button');
+        delBtn.type = 'button';
+        delBtn.className = 'btn-lb-del';
+        delBtn.title = `Remove ${entry.callsign}`;
+        delBtn.textContent = '✕';
+        delBtn.addEventListener('click', () => this.callbacks.onDeletePilot(entry.id));
+        right.appendChild(delBtn);
+      }
+
+      row.appendChild(left);
+      row.appendChild(right);
+      this.profileLeaderboardList.appendChild(row);
+    }
+  }
+
+  public toggleSettings(): void {
+    this.setSettingsOpen(!this.settingsOpen);
+  }
+
+  public setCombosOpen(open: boolean): void {
+    this.combosOpen = open;
+    this.syncCombosButton();
+  }
+
+  public toggleCombos(): void {
+    this.setCombosOpen(!this.combosOpen);
+  }
+
+  private syncCombosButton(): void {
+    this.btnCombos.classList.toggle('active', this.combosOpen);
+  }
+
+  private syncControlsGuide(): void {
+    if (this.settings.controlScheme === 'dualsense') {
+      this.combosBodyControls.innerHTML = `
+        <div class="combos-section">PS5 DualSense Controller</div>
+        <div class="combo-row"><span class="combo-name">Kite Steer / Pitch</span><span class="combo-keys"><kbd>L-Stick</kbd> (X Steer / Y Pitch)</span></div>
+        <div class="combo-row"><span class="combo-name">3D Pilot Walk / Strafe</span><span class="combo-keys"><kbd>R-Stick</kbd></span></div>
+        <div class="combo-row"><span class="combo-name">Sprint Walk</span><span class="combo-keys">Hold <kbd>R3</kbd></span></div>
+        <div class="combo-row"><span class="combo-name">Analog Line Pull</span><span class="combo-keys"><kbd>L2</kbd> / <kbd>R2</kbd></span></div>
+        <div class="combo-row"><span class="combo-name">Pop Launch / Recovery</span><span class="combo-keys"><kbd>L1</kbd></span></div>
+        <div class="combo-row"><span class="combo-name">Rescue Drone</span><span class="combo-keys"><kbd>R1</kbd></span></div>
+        <div class="combo-row"><span class="combo-name">Pause / Settings</span><span class="combo-keys"><kbd>Options</kbd></span></div>
+        <div class="combo-row"><span class="combo-name">Reset Launch</span><span class="combo-keys"><kbd>Touchpad</kbd> / <kbd>Create</kbd></span></div>
+      `;
+      this.comboKeyAxel.innerHTML = `<kbd>✕</kbd> Cross`;
+      this.comboKeyTurtle.innerHTML = `<kbd>△</kbd> Triangle`;
+      this.comboKeyLazy.innerHTML = `Turtle → <kbd>✕</kbd> • <kbd>D-Pad ◄►</kbd>`;
+      this.comboKeyFade.innerHTML = `<kbd>□</kbd> Square`;
+      this.comboKeyStall.innerHTML = `<kbd>○</kbd> Circle`;
+      this.hudControlsHint.textContent =
+        'L-Stick: Kite (Steer/Pitch)  •  R-Stick: Walk (R3 Sprint)  •  ✕: Axel  •  ○: Snap Stall  •  □: Fade  •  △: Turtle  •  L1: Pop/Launch  •  R1: Drone  •  Options: Pause';
+      this.titleControlsLegend.innerHTML =
+        '<strong>Active Controls (PS5 DualSense):</strong> <strong>L-Stick</strong> Kite Steer &amp; Pitch • <strong>R-Stick</strong> 3D Walk (<strong>R3</strong> Sprint) • <strong>✕</strong> Axel • <strong>○</strong> Snap Stall • <strong>□</strong> Fade • <strong>△</strong> Turtle • <strong>L1</strong> Pop/Launch • <strong>R1</strong> Drone • <strong>Options</strong> Pause';
+    } else if (this.settings.controlScheme === 'symmetric') {
+      this.combosBodyControls.innerHTML = `
+        <div class="combos-section">Symmetric Two-Handed (Kite &amp; Walk)</div>
+        <div class="combo-row"><span class="combo-name">Turn Kite Left / Right</span><span class="combo-keys"><kbd>S</kbd> / <kbd>;</kbd></span></div>
+        <div class="combo-row"><span class="combo-name">Walk Fwd (Give)</span><span class="combo-keys"><kbd>W</kbd> / <kbd>P</kbd> / <kbd>↑</kbd></span></div>
+        <div class="combo-row"><span class="combo-name">Walk Back / 2× Run</span><span class="combo-keys"><kbd>X</kbd> / <kbd>.</kbd> / <kbd>↓</kbd></span></div>
+        <div class="combo-row"><span class="combo-name">Walk Left / Right</span><span class="combo-keys"><kbd>A</kbd> / <kbd>'</kbd> • <kbd>←</kbd><kbd>→</kbd></span></div>
+        <div class="combo-row"><span class="combo-name">Sprint Walk</span><span class="combo-keys">Hold <kbd>Shift</kbd></span></div>
+        <div class="combo-row"><span class="combo-name">Snap Stall / Pop Lines</span><span class="combo-keys"><kbd>Space</kbd> / <kbd>S</kbd>+<kbd>;</kbd></span></div>
+        <div class="combo-row"><span class="combo-name">Drone / Reset / Settings</span><span class="combo-keys"><kbd>T</kbd> / <kbd>R</kbd> / <kbd>Tab</kbd></span></div>
+      `;
+      this.comboKeyAxel.innerHTML = `<kbd>Q</kbd>`;
+      this.comboKeyTurtle.innerHTML = `<kbd>F</kbd>`;
+      this.comboKeyLazy.innerHTML = `Turtle → <kbd>S</kbd> or <kbd>;</kbd>`;
+      this.comboKeyFade.innerHTML = `<kbd>E</kbd>`;
+      this.comboKeyStall.innerHTML = `<kbd>Space</kbd>`;
+      this.hudControlsHint.textContent =
+        "Steer: S / ;  •  Walk: W/P Fwd, X/. Back (2× Power Run), A/' Strafe  •  Space: Stall/Pop  •  Q: Axel  •  E: Fade  •  F: Turtle  •  T: Drone";
+      this.titleControlsLegend.innerHTML =
+        "<strong>Active Controls (Symmetric Two-Handed):</strong> <strong>Steer</strong> S / ; • <strong>Walk</strong> W/P Fwd, X/. Back (<strong>2×</strong> Power Run), A/' Strafe • <strong>Space</strong> Stall/Pop • <strong>Q</strong> Axel • <strong>E</strong> Fade • <strong>F</strong> Turtle • <strong>T</strong> Drone";
+    } else if (this.settings.controlScheme === 'mouse') {
+      this.combosBodyControls.innerHTML = `
+        <div class="combos-section">Mouse Flight (Smooth Path &amp; Tricks)</div>
+        <div class="combo-row"><span class="combo-name">Steer Kite Path</span><span class="combo-keys"><kbd>Move / Hold LMB</kbd></span></div>
+        <div class="combo-row"><span class="combo-name">Walk Fwd / Back (2× Run)</span><span class="combo-keys"><kbd>W</kbd>/<kbd>S</kbd> • <kbd>↑</kbd>/<kbd>↓</kbd></span></div>
+        <div class="combo-row"><span class="combo-name">Sidestep L / R</span><span class="combo-keys"><kbd>A</kbd>/<kbd>D</kbd> • <kbd>←</kbd>/<kbd>→</kbd></span></div>
+        <div class="combo-row"><span class="combo-name">Sprint Walk</span><span class="combo-keys">Hold <kbd>Shift</kbd></span></div>
+        <div class="combo-row"><span class="combo-name">Pop Launch</span><span class="combo-keys"><kbd>Wheel ↑</kbd> • <kbd>Ctrl+Click</kbd></span></div>
+        <div class="combo-row"><span class="combo-name">Drone / Reset / Settings</span><span class="combo-keys"><kbd>T</kbd> / <kbd>R</kbd> / <kbd>Tab</kbd></span></div>
+      `;
+      this.comboKeyAxel.innerHTML = `<kbd>Tap LMB</kbd>`;
+      this.comboKeyTurtle.innerHTML = `<kbd>Wheel ↓</kbd> • <kbd>Ctrl+Click</kbd>`;
+      this.comboKeyLazy.innerHTML = `Turtle → <kbd>Tap LMB</kbd>`;
+      this.comboKeyFade.innerHTML = `<kbd>Mid-Click</kbd> • <kbd>Shift+LMB</kbd>`;
+      this.comboKeyStall.innerHTML = `<kbd>Right-Click</kbd>`;
+      this.hudControlsHint.textContent =
+        'Move/Hold LMB: Steer  •  Tap LMB: Axel  •  RMB: Stall  •  MMB/Shift+LMB: Fade  •  Wheel ↓/↑: Turtle/Launch  •  WASD: Walk (2× S Power Run)  •  T: Drone';
+      this.titleControlsLegend.innerHTML =
+        '<strong>Active Controls (Mouse Flight):</strong> <strong>Move / Hold LMB</strong> Steer • <strong>Tap LMB</strong> Axel • <strong>RMB</strong> Stall • <strong>MMB / Shift+LMB</strong> Fade • <strong>Wheel ↓/↑</strong> Turtle / Launch • <strong>WASD</strong> Walk (<strong>2× S</strong> Power Run)';
+    } else {
+      this.combosBodyControls.innerHTML = `
+        <div class="combos-section">Pilot Walk &amp; Dual-Line Handles</div>
+        <div class="combo-row"><span class="combo-name">Steer Left / Right</span><span class="combo-keys"><kbd>A</kbd> or <kbd>D</kbd> • <kbd>←</kbd>/<kbd>→</kbd></span></div>
+        <div class="combo-row"><span class="combo-name">Walk Fwd / Back (2× Run)</span><span class="combo-keys"><kbd>W</kbd> / <kbd>S</kbd></span></div>
+        <div class="combo-row"><span class="combo-name">Sidestep Left / Right</span><span class="combo-keys"><kbd>Q</kbd> / <kbd>E</kbd></span></div>
+        <div class="combo-row"><span class="combo-name">Sprint Walk</span><span class="combo-keys">Hold <kbd>Shift</kbd></span></div>
+        <div class="combo-row"><span class="combo-name">Dual Pull / Flare / Launch</span><span class="combo-keys"><kbd>Space</kbd></span></div>
+        <div class="combo-row"><span class="combo-name">Slack Wrist Pop</span><span class="combo-keys"><kbd>F</kbd></span></div>
+        <div class="combo-row"><span class="combo-name">Drone / Reset / Settings</span><span class="combo-keys"><kbd>T</kbd> / <kbd>R</kbd> / <kbd>Tab</kbd></span></div>
+      `;
+      this.comboKeyAxel.innerHTML = `<kbd>F</kbd>+<kbd>A</kbd> or <kbd>D</kbd> • <kbd>1</kbd>/<kbd>2</kbd>`;
+      this.comboKeyTurtle.innerHTML = `Tap <kbd>F</kbd> • <kbd>3</kbd>`;
+      this.comboKeyLazy.innerHTML = `Turtle → <kbd>A</kbd> or <kbd>D</kbd> • <kbd>5</kbd>`;
+      this.comboKeyFade.innerHTML = `<kbd>4</kbd>`;
+      this.comboKeyStall.innerHTML = `Fast → <kbd>Space</kbd>`;
+      this.hudControlsHint.textContent =
+        'A/D: Steer  •  W/S: Walk (2× S Power Run)  •  Q/E: Sidestep  •  Space: Pull/Flare  •  F+A/D: Axel  •  1–5: Tricks  •  T: Drone  •  R: Reset';
+      this.titleControlsLegend.innerHTML =
+        '<strong>Active Controls (Standard):</strong> <strong>A/D</strong> Steer • <strong>W/S</strong> Walk (<strong>2× S</strong> Power Run) • <strong>Q/E</strong> Sidestep • <strong>Space</strong> Pull/Flare • <strong>F + A/D</strong> Axel (<strong>1–5</strong> Tricks) • <strong>Tab</strong> Settings';
+    }
+  }
+
+  private syncSettingsControls(): void {
+    this.setLevelVal.textContent = LEVEL_SPECS[this.selectedLevel].name;
+    this.btnLocation.textContent =
+      this.selectedLevel === 'beach' ? 'Beach' : this.selectedLevel === 'summit' ? 'Summit' : 'Pass';
+    this.btnLocation.classList.toggle('active', this.selectedLevel !== 'pass');
+
+    this.setWindSlider.value = String(this.settings.practiceWindMph);
+    this.setWindVal.textContent = `${Math.round(this.settings.practiceWindMph)} mph`;
+
+    const scheme = this.settings.controlScheme;
+    this.setSchemeVal.textContent =
+      scheme === 'dualsense'
+        ? 'PS5 DualSense'
+        : scheme === 'symmetric'
+          ? 'Symmetric Two-Handed'
+          : scheme === 'mouse'
+            ? 'Mouse Flight'
+            : 'Standard Keyboard';
+
+    if (scheme === 'dualsense') {
+      this.setSchemeDesc.innerHTML = `<div class="scheme-bindings-box">
+          <div class="scheme-hand-card">
+            <div class="scheme-hand-title">Dual Sticks &amp; Triggers</div>
+            <div><kbd>L-Stick</kbd> Kite Steer (X) &amp; Pitch/Pull (Y)</div>
+            <div><kbd>R-Stick</kbd> 3D Pilot Walk / Strafe • <kbd>R3</kbd> Sprint</div>
+            <div><kbd>L2</kbd>/<kbd>R2</kbd> Analog Handle Pull • <kbd>D-Pad U/D</kbd> Pitch Trim</div>
+          </div>
+          <div class="scheme-hand-card">
+            <div class="scheme-hand-title">Dedicated Trick &amp; Action Buttons</div>
+            <div><kbd>✕</kbd> Axel • <kbd>○</kbd> Snap Stall • <kbd>□</kbd> Fade • <kbd>△</kbd> Turtle</div>
+            <div><kbd>L1</kbd> Pop Launch / Recovery • <kbd>R1</kbd> Rescue Drone</div>
+            <div><kbd>Options</kbd> Pause / Settings • <kbd>Touchpad</kbd> Reset Launch</div>
+          </div>
+        </div>
+        <div class="stat-sub" style="margin-top:4px;">Connect your PS5 DualSense via USB-C or Bluetooth — Left Stick flies the kite, Right Stick walks your pilot, and every trick has a dedicated button. Keyboard fallback remains active.</div>`;
+    } else if (scheme === 'symmetric') {
+      this.setSchemeDesc.innerHTML = `<div class="scheme-bindings-box">
+          <div class="scheme-hand-card">
+            <div class="scheme-hand-title">Left Hand</div>
+            <div><kbd>W</kbd> / <kbd>X</kbd> Walk Fwd / Back</div>
+            <div><kbd>A</kbd> Walk Left • <kbd>S</kbd> Turn Kite Left</div>
+          </div>
+          <div class="scheme-hand-card">
+            <div class="scheme-hand-title">Right Hand</div>
+            <div><kbd>P</kbd> / <kbd>.</kbd> Walk Fwd / Back</div>
+            <div><kbd>'</kbd> Walk Right • <kbd>;</kbd> Turn Kite Right</div>
+          </div>
+        </div>
+        <div class="stat-sub" style="margin-top:4px;"><strong>Arrows:</strong> Walk Only (<kbd>↑</kbd><kbd>↓</kbd><kbd>←</kbd><kbd>→</kbd>) • <kbd>Shift</kbd> Sprint • <strong>Tricks:</strong> <kbd>Space</kbd> Snap Stall/Pop • <kbd>Q</kbd> Axel 360° • <kbd>E</kbd> Fade • <kbd>F</kbd> Turtle • <kbd>T</kbd> Drone • <kbd>R</kbd> Reset</div>`;
+    } else if (scheme === 'mouse') {
+      this.setSchemeDesc.innerHTML = `<div class="scheme-bindings-box">
+          <div class="scheme-hand-card">
+            <div class="scheme-hand-title">Mouse Path &amp; Click Tricks</div>
+            <div><kbd>Move / Hold LMB</kbd> Smooth Kite Steering</div>
+            <div><kbd>Tap LMB</kbd> Axel • <kbd>RMB</kbd> Snap Stall • <kbd>MMB</kbd>/<kbd>Shift+LMB</kbd> Fade</div>
+            <div><kbd>Wheel ↓</kbd>/<kbd>↑</kbd> (or <kbd>Ctrl+Click</kbd>) Turtle / Pop Launch</div>
+          </div>
+          <div class="scheme-hand-card">
+            <div class="scheme-hand-title">One-Hand 3D Pilot Walk</div>
+            <div><kbd>W</kbd>/<kbd>S</kbd> or <kbd>↑</kbd>/<kbd>↓</kbd> Give / Gain Ground</div>
+            <div><kbd>A</kbd>/<kbd>D</kbd> or <kbd>←</kbd>/<kbd>→</kbd> Sidestep • <kbd>Shift</kbd> Sprint</div>
+            <div><kbd>T</kbd> Drone • <kbd>R</kbd> Reset • <kbd>Space</kbd> Flare</div>
+          </div>
+        </div>
+        <div class="stat-sub" style="margin-top:4px;">Move or hold Left-Click to smoothly guide the kite across the wind window — quick-tap Left-Click for a clean Axel, while walking with WASD or Arrow keys.</div>`;
+    } else {
+      this.setSchemeDesc.innerHTML = `<div class="scheme-bindings-box">
+          <div class="scheme-hand-card">
+            <div class="scheme-hand-title">Kite Handles</div>
+            <div><kbd>A</kbd> / <kbd>D</kbd> or <kbd>←</kbd>/<kbd>→</kbd> Steer</div>
+            <div><kbd>Space</kbd> Dual Pull • <kbd>F</kbd> Slack Pop</div>
+          </div>
+          <div class="scheme-hand-card">
+            <div class="scheme-hand-title">Pilot Movement</div>
+            <div><kbd>W</kbd>/<kbd>S</kbd> Walk • <kbd>Q</kbd>/<kbd>E</kbd> Sidestep</div>
+            <div><kbd>Shift</kbd> Sprint • <kbd>1–5</kbd> Quick Tricks</div>
+          </div>
+        </div>`;
+    }
+
+    this.setLengthVal.textContent = LINE_LENGTH_SPECS[this.selectedLength].label;
+    this.setWeightVal.textContent = LINE_SPECS[this.selectedLine].name;
+
+    this.setSensSlider.value = String(this.settings.steerSensitivity);
+    this.setSensVal.textContent = `${this.settings.steerSensitivity.toFixed(2)}x`;
+
+    this.setDeadzoneSlider.value = String(this.settings.deadzone);
+    this.setDeadzoneVal.textContent = this.settings.deadzone.toFixed(2);
+
+    this.setInvertBtn.textContent = this.settings.invertPitch ? 'On' : 'Off';
+
+    this.setBridleSlider.value = String(this.settings.bridlePresetDeg);
+    this.setBridleVal.textContent = `${Math.round(this.settings.bridlePresetDeg)}°`;
+
+    document.querySelectorAll<HTMLButtonElement>('.preset-btn[data-level]').forEach((btn) => {
+      btn.classList.toggle('active', btn.dataset.level === this.selectedLevel);
+    });
+    document.querySelectorAll<HTMLButtonElement>('.preset-btn[data-scheme]').forEach((btn) => {
+      btn.classList.toggle('active', btn.dataset.scheme === this.settings.controlScheme);
+    });
+    document.querySelectorAll<HTMLButtonElement>('.line-card[data-scheme]').forEach((card) => {
+      card.classList.toggle('selected', card.dataset.scheme === this.settings.controlScheme);
+    });
+    document.querySelectorAll<HTMLButtonElement>('.preset-btn[data-bridle]').forEach((btn) => {
+      const deg = parseInt(btn.dataset.bridle ?? '24', 10);
+      btn.classList.toggle('active', Math.round(this.settings.bridlePresetDeg) === deg);
+    });
+    document.querySelectorAll<HTMLButtonElement>('.preset-btn[data-length]').forEach((btn) => {
+      btn.classList.toggle('active', btn.dataset.length === this.selectedLength);
+    });
+    document.querySelectorAll<HTMLButtonElement>('.preset-btn[data-weight]').forEach((btn) => {
+      btn.classList.toggle('active', btn.dataset.weight === this.selectedLine);
+    });
+  }
+
+  public setGameMode(
+    mode: GameMode,
+    stageIndex = this.progressiveStageIndex,
+    highestUnlocked = this.progressiveHighestUnlocked,
+    tourCompleted = this.progressiveTourCompleted
+  ): void {
+    this.gameMode = mode;
+    this.progressiveStageIndex = Math.max(0, Math.min(PROGRESSIVE_STAGES.length - 1, stageIndex));
+    this.progressiveHighestUnlocked = Math.max(0, Math.min(PROGRESSIVE_STAGES.length - 1, highestUnlocked));
+    this.progressiveTourCompleted = tourCompleted;
+    if (mode === 'progressive') {
+      this.selectedLevel = PROGRESSIVE_STAGES[this.progressiveStageIndex].levelId;
+    }
+    this.renderLevelCards(this.titleLevelGrid);
+    this.syncModeUi();
+    this.syncSettingsControls();
+  }
+
+  private syncModeUi(): void {
+    const isProg = this.gameMode === 'progressive';
+    this.btnModeRegular.classList.toggle('active', !isProg);
+    this.btnModeProgressive.classList.toggle('active', isProg);
+    this.titleLocationLabel.textContent = isProg
+      ? '1. Progressive Tour Stage (Beat Each Wind Tier Without Snapping or Crashing)'
+      : '1. Location / Flying Spot (Free Fly)';
+    if (isProg) {
+      const stage = PROGRESSIVE_STAGES[this.progressiveStageIndex];
+      this.btnStart.textContent = `Start Stage ${stage.stageNumber}: ${stage.shortName}`;
+    } else {
+      this.btnStart.textContent = 'Launch Kite';
+    }
+    this.syncLineAdvisor();
+  }
+
+  private getExpectedWindRange(forNextStage = false): { minMph: number; maxMph: number } {
+    if (this.gameMode === 'progressive') {
+      const idx = forNextStage
+        ? Math.min(PROGRESSIVE_STAGES.length - 1, this.progressiveStageIndex + 1)
+        : this.progressiveStageIndex;
+      const stage = PROGRESSIVE_STAGES[idx];
+      return { minMph: stage.windMinMph, maxMph: stage.windMaxMph };
+    }
+    if (this.selectedLevel === 'summit') {
+      const w = Math.round(this.settings.practiceWindMph);
+      return { minMph: Math.max(5, w - 1), maxMph: Math.min(25, w + 1) };
+    }
+    const spec = LEVEL_SPECS[this.selectedLevel];
+    return { minMph: spec.windMinMph, maxMph: spec.windMaxMph };
+  }
+
+  private syncLineAdvisor(): void {
+    const { minMph, maxMph } = this.getExpectedWindRange(false);
+    const advice = evaluateLineWindMatch(minMph, maxMph, this.selectedLine);
+    this.titleLineAdvisor.className = `line-advisor-bar ${advice.status}`;
+    this.titleAdvisorBadge.textContent = advice.badge;
+    this.titleAdvisorText.textContent = advice.message;
+
+    const forNext = this.gameMode === 'progressive' && this.lastProgressiveStatus === 'stage_complete';
+    const goRange = this.getExpectedWindRange(forNext);
+    const goAdvice = evaluateLineWindMatch(goRange.minMph, goRange.maxMph, this.selectedLine);
+    this.gameoverLineAdvisor.className = `line-advisor-bar ${goAdvice.status}`;
+    this.gameoverAdvisorBadge.textContent = goAdvice.badge;
+    const prefix = forNext
+      ? `Next (${PROGRESSIVE_STAGES[Math.min(2, this.progressiveStageIndex + 1)].shortName}): `
+      : '';
+    this.gameoverAdvisorText.textContent = `${prefix}${goAdvice.message}`;
+  }
+
+  public setSelectedLevel(levelId: LevelId): void {
+    this.selectedLevel = levelId;
+    if (this.gameMode === 'regular') {
+      this.syncCardSelection(this.titleLevelGrid, 'level', levelId);
+    }
+    this.syncLineAdvisor();
+    this.syncSettingsControls();
+  }
+
+  public setSelectedLine(weight: LineWeightId): void {
+    this.selectedLine = weight;
+    this.syncCardSelection(this.titleLineGrid, 'line', weight);
+    this.syncCardSelection(this.gameoverLineGrid, 'line', weight);
+    this.syncLineAdvisor();
+    this.syncSettingsControls();
+  }
+
+  public setSelectedLength(lengthId: LineLengthId): void {
+    this.selectedLength = lengthId;
+    this.syncCardSelection(this.titleLengthGrid, 'length', lengthId);
+    this.syncCardSelection(this.gameoverLengthGrid, 'length', lengthId);
+    this.syncSettingsControls();
+  }
+
+  private renderLevelCards(container: HTMLElement): void {
+    container.innerHTML = '';
+    if (this.gameMode === 'progressive') {
+      PROGRESSIVE_STAGES.forEach((stage, idx) => {
+        const unlocked = idx <= this.progressiveHighestUnlocked;
+        const cleared = idx < this.progressiveHighestUnlocked || (idx === 2 && this.progressiveTourCompleted);
+        const selected = idx === this.progressiveStageIndex;
+        const card = document.createElement('button');
+        card.type = 'button';
+        card.className = `line-card${selected ? ' selected' : ''}${!unlocked ? ' stage-locked' : ''}`;
+        card.dataset.stage = String(idx);
+        card.disabled = !unlocked;
+        const tagHtml = cleared
+          ? '<span class="stage-status-tag cleared">Cleared ✓</span>'
+          : !unlocked
+            ? '<span class="stage-status-tag locked">Locked</span>'
+            : '';
+        card.innerHTML = `
+          <div class="line-card-title">Stage ${stage.stageNumber}: ${stage.shortName}${tagHtml}</div>
+          <div class="line-card-badge">${stage.windLabel} • ${stage.targetScore.toLocaleString()} pts • ${formatTime(stage.timeLimitSec)}</div>
+          <div class="line-card-desc">${stage.description}</div>
+        `;
+        card.addEventListener('click', () => {
+          if (!unlocked) return;
+          this.progressiveStageIndex = idx;
+          this.selectedLevel = stage.levelId;
+          this.renderLevelCards(this.titleLevelGrid);
+          this.syncModeUi();
+          this.callbacks.onSelectMode('progressive', idx);
+        });
+        container.appendChild(card);
+      });
+      return;
+    }
+
+    const order: LevelId[] = ['summit', 'pass', 'beach'];
+    for (const id of order) {
+      const spec = LEVEL_SPECS[id];
+      const card = document.createElement('button');
+      card.type = 'button';
+      card.className = `line-card${id === this.selectedLevel ? ' selected' : ''}`;
+      card.dataset.level = id;
+      card.innerHTML = `
+        <div class="line-card-title">${spec.name}</div>
+        <div class="line-card-badge">${spec.badge} • ${spec.windRangeLabel}</div>
+        <div class="line-card-desc">${spec.description}</div>
+      `;
+      card.addEventListener('click', () => {
+        this.setSelectedLevel(id);
+        this.callbacks.onSelectLevel(id);
+      });
+      container.appendChild(card);
+    }
+  }
+
+  private renderLengthCards(container: HTMLElement): void {
+    container.innerHTML = '';
+    const order: LineLengthId[] = ['short', 'standard', 'long'];
+    for (const id of order) {
+      const spec = LINE_LENGTH_SPECS[id];
+      const card = document.createElement('button');
+      card.type = 'button';
+      card.className = `line-card${id === this.selectedLength ? ' selected' : ''}`;
+      card.dataset.length = id;
+      card.innerHTML = `
+        <div class="line-card-title">${spec.label}</div>
+        <div class="line-card-badge">${spec.badge}</div>
+        <div class="line-card-desc">${spec.description}</div>
+      `;
+      card.addEventListener('click', () => {
+        this.setSelectedLength(id);
+        this.callbacks.onSelectLength(id);
+      });
+      container.appendChild(card);
+    }
+  }
+
+  private renderLineCards(container: HTMLElement): void {
+    container.innerHTML = '';
+    const order: LineWeightId[] = ['light', 'medium', 'heavy'];
+    for (const id of order) {
+      const spec = LINE_SPECS[id];
+      const card = document.createElement('button');
+      card.type = 'button';
+      card.className = `line-card${id === this.selectedLine ? ' selected' : ''}`;
+      card.dataset.line = id;
+      card.innerHTML = `
+        <div class="line-card-title">${spec.name}</div>
+        <div class="line-card-badge">${spec.weightLabel}</div>
+        <div class="line-card-desc">${spec.description}</div>
+      `;
+      card.addEventListener('click', () => {
+        this.setSelectedLine(id);
+        this.callbacks.onSelectLine(id);
+      });
+      container.appendChild(card);
+    }
+  }
+
+  private syncCardSelection(container: HTMLElement, dataAttr: 'line' | 'length' | 'level', selectedVal: string): void {
+    const cards = container.querySelectorAll<HTMLElement>('.line-card');
+    cards.forEach((c) => {
+      c.classList.toggle('selected', c.dataset[dataAttr] === selectedVal);
+    });
+  }
+
+  public showToast(message: string, tone: 'info' | 'warn' = 'info'): void {
+    this.hudToastText.textContent = message;
+    this.hudToast.className = `alert-pill ${tone}`;
+    this.hudToast.style.display = 'inline-flex';
+    this.toastTimer = 2.8;
+  }
+
+  public update(t: TelemetryState, dt: number): void {
+    const isPlaying = t.screen === 'playing';
+    const isProg = t.gameMode === 'progressive';
+    const anyModal = this.settingsOpen || this.profileOpen;
+
+    if (
+      this.progressiveHighestUnlocked !== t.progressiveHighestUnlocked ||
+      this.progressiveTourCompleted !== t.progressiveTourCompleted ||
+      this.gameMode !== t.gameMode ||
+      this.progressiveStageIndex !== t.progressiveStageIndex
+    ) {
+      this.gameMode = t.gameMode;
+      this.progressiveStageIndex = t.progressiveStageIndex;
+      this.progressiveHighestUnlocked = t.progressiveHighestUnlocked;
+      this.progressiveTourCompleted = t.progressiveTourCompleted;
+      this.renderLevelCards(this.titleLevelGrid);
+      this.syncModeUi();
+    }
+    const prevProgStatus = this.lastProgressiveStatus;
+    this.lastProgressiveStatus = t.progressiveStatus;
+    if (prevProgStatus !== t.progressiveStatus) {
+      this.syncLineAdvisor();
+    }
+
+    this.titleOverlay.classList.toggle('hidden', t.screen !== 'title' || anyModal);
+    this.gameoverOverlay.classList.toggle('hidden', t.screen !== 'gameover' || anyModal);
+    this.combosPanel.classList.toggle('hidden', !isPlaying || anyModal || !this.combosOpen);
+
+    this.hudTelemetry.style.visibility = t.screen === 'title' ? 'hidden' : 'visible';
+    this.hudBottom.style.visibility = isPlaying ? 'visible' : 'hidden';
+    this.hudProgressiveBar.classList.toggle('visible', isPlaying && isProg && !anyModal);
+    this.btnPilotTop.style.display = isPlaying ? 'inline-block' : 'none';
+    this.btnLocation.style.display = isPlaying && !isProg ? 'inline-block' : 'none';
+    this.btnSetup.style.display = isPlaying ? 'inline-block' : 'none';
+    this.btnResetLaunch.style.display = isPlaying ? 'inline-block' : 'none';
+    this.btnResetLaunch.textContent = isProg ? 'Retry [R]' : 'Reset [R]';
+    this.btnCombos.style.display = isPlaying ? 'inline-block' : 'none';
+    this.btnDroneTop.style.display = isPlaying ? 'inline-block' : 'none';
+    this.btnSettings.style.display = isPlaying ? 'inline-block' : 'none';
+    this.btnMute.style.display = isPlaying ? 'inline-block' : 'none';
+
+    const needsDrone =
+      t.kiteStatus === 'tangled' ||
+      t.kiteStatus === 'crashed' ||
+      t.kiteStatus === 'snapped' ||
+      (t.lineSnagged && t.snagSeverity === 'deep');
+    this.btnDroneTop.classList.toggle('drone-ready', needsDrone);
+
+    this.btnMute.textContent = t.muted ? 'Sound: Off' : 'Sound: On';
+
+    if (this.toastTimer > 0) {
+      this.toastTimer -= dt;
+      if (this.toastTimer <= 0) {
+        this.hudToast.style.display = 'none';
+      }
+    }
+
+    if (t.screen === 'gameover') {
+      const stage = PROGRESSIVE_STAGES[t.progressiveStageIndex];
+      this.gameoverNewBest.style.display = this.lastRunWasNewBest ? 'inline-block' : 'none';
+      this.summaryPilotName.textContent = this.activePilotCallsign;
+      this.summaryTime.textContent = `${formatTime(t.flightTimeSec)} • ${t.bestCombo}x (${t.bestComboMultiplier.toFixed(1)}x)`;
+      this.summaryFeats.textContent = `${t.gatesCleared} Rings • ${t.goldenBirdsHit} Gold Birds • ${t.tricksCount} Tricks • ${t.landingsCount} Landings • ${t.crashesCount} Crashes`;
+      this.hudAlert.style.display = 'none';
+
+      if (isProg && t.progressiveStatus === 'stage_complete') {
+        const nextStage = PROGRESSIVE_STAGES[Math.min(PROGRESSIVE_STAGES.length - 1, t.progressiveStageIndex + 1)];
+        this.gameoverStageBadge.className = 'stage-result-badge complete';
+        this.gameoverStageBadge.textContent = `Stage ${stage.stageNumber} of 3 Cleared!`;
+        this.gameoverTitle.textContent = `Stage ${stage.stageNumber} Complete!`;
+        this.gameoverReason.textContent = t.statusReason;
+        this.gameoverHintBox.classList.remove('visible');
+        this.summaryScore.textContent = `${t.score.toLocaleString()} / ${t.stageTargetScore.toLocaleString()}`;
+        this.summaryBestLabel.textContent = 'Time Remaining';
+        this.summaryBest.textContent = formatTime(t.stageTimeRemainingSec);
+        this.btnNextStage.style.display = 'inline-block';
+        this.btnNextStage.textContent = `Next: Stage ${nextStage.stageNumber} (${nextStage.shortName}) →`;
+        this.btnDroneGameover.style.display = 'none';
+        this.btnRelaunch.textContent = `Replay Stage ${stage.stageNumber}`;
+        this.gameoverSwapLabel.textContent = `Rig Line Set for Stage ${nextStage.stageNumber} (${nextStage.windLabel})`;
+      } else if (isProg && t.progressiveStatus === 'tour_complete') {
+        this.gameoverStageBadge.className = 'stage-result-badge complete';
+        this.gameoverStageBadge.textContent = '3-Stage Progressive Tour Complete!';
+        this.gameoverTitle.textContent = 'Tour Complete!';
+        this.gameoverReason.textContent = t.statusReason;
+        this.gameoverHintBox.classList.remove('visible');
+        this.summaryScore.textContent = `${t.score.toLocaleString()} / ${t.stageTargetScore.toLocaleString()}`;
+        this.summaryBestLabel.textContent = 'Time Remaining';
+        this.summaryBest.textContent = formatTime(t.stageTimeRemainingSec);
+        this.btnNextStage.style.display = 'none';
+        this.btnDroneGameover.style.display = 'none';
+        this.btnRelaunch.textContent = 'Play Tour Again';
+        this.gameoverSwapLabel.textContent = 'Swap Line Set Before Next Flight';
+      } else if (isProg && t.progressiveStatus === 'stage_failed') {
+        this.gameoverStageBadge.className = 'stage-result-badge failed';
+        this.gameoverStageBadge.textContent = `Stage ${stage.stageNumber} Failed • ${stage.shortName}`;
+        this.gameoverTitle.textContent = 'Stage Failed';
+        this.gameoverReason.textContent = t.statusReason;
+        if (t.stageFailHint) {
+          this.gameoverHintBox.textContent = t.stageFailHint;
+          this.gameoverHintBox.classList.add('visible');
+        } else {
+          this.gameoverHintBox.classList.remove('visible');
+        }
+        this.summaryScore.textContent = `${t.score.toLocaleString()} / ${t.stageTargetScore.toLocaleString()}`;
+        this.summaryBestLabel.textContent = 'Time Remaining';
+        this.summaryBest.textContent = formatTime(t.stageTimeRemainingSec);
+        this.btnNextStage.style.display = 'none';
+        this.btnDroneGameover.style.display = 'none';
+        this.btnRelaunch.textContent = `Retry Stage ${stage.stageNumber}`;
+        this.gameoverSwapLabel.textContent = `Adjust Line Set for Stage ${stage.stageNumber} (${stage.windLabel})`;
+      } else {
+        this.gameoverStageBadge.className = 'stage-result-badge';
+        this.gameoverTitle.textContent = 'Line Snapped!';
+        this.gameoverReason.textContent = t.statusReason;
+        this.gameoverHintBox.classList.remove('visible');
+        this.summaryScore.textContent = String(t.score);
+        this.summaryBestLabel.textContent = 'Personal Best';
+        this.summaryBest.textContent = String(t.bestScore);
+        this.btnNextStage.style.display = 'none';
+        this.btnDroneGameover.style.display = 'inline-block';
+        this.btnRelaunch.textContent = 'Relaunch Fresh Kite';
+        this.gameoverSwapLabel.textContent = 'Or Swap Fixed Line Set Before Relaunch';
+      }
+      return;
+    }
+
+    if (!isPlaying) {
+      this.hudAlert.style.display = 'none';
+      return;
+    }
+
+    // Progressive Play HUD Bar Update
+    if (isProg) {
+      const stage = PROGRESSIVE_STAGES[t.progressiveStageIndex];
+      const pctGoal = Math.min(100, Math.round((t.score / Math.max(1, t.stageTargetScore)) * 100));
+      this.progStageTitle.textContent = `Stage ${stage.stageNumber}/3 • ${stage.shortName}`;
+      this.progWindTag.textContent = `Wind ${t.windSpeedMph.toFixed(1)} mph`;
+      this.progScoreText.textContent = `${t.score.toLocaleString()} / ${t.stageTargetScore.toLocaleString()} pts`;
+      this.progTimerText.textContent = formatTime(t.stageTimeRemainingSec);
+      this.progTimerText.className =
+        t.stageTimeRemainingSec <= 15
+          ? 'prog-timer-text danger'
+          : t.stageTimeRemainingSec <= 30
+            ? 'prog-timer-text warn'
+            : 'prog-timer-text';
+      this.progFill.style.width = `${pctGoal}%`;
+    }
+
+    // Telemetry Updates
+    this.hudScore.textContent = String(t.score);
+    if (t.comboCount > 1 && t.comboTimer > 0) {
+      this.hudCombo.style.display = 'inline-block';
+      this.hudCombo.textContent = `${t.comboMultiplier.toFixed(1)}x`;
+    } else {
+      this.hudCombo.style.display = 'none';
+    }
+    this.hudBest.textContent = `${this.activePilotCallsign} • Best ${t.bestScore} • ${formatTime(t.flightTimeSec)}`;
+
+    this.hudAirspeed.textContent = `${t.airspeedKts.toFixed(1)} kt`;
+    const stateTag =
+      t.axelState === 'spinning'
+        ? 'AXEL'
+        : t.turtleState === 'active'
+          ? 'TURTLE'
+          : t.kiteStatus === 'stalled'
+            ? 'STALL'
+            : t.kiteStatus === 'crashed'
+              ? 'CRASHED'
+              : t.kiteStatus === 'landed'
+                ? 'LANDED'
+                : t.kiteStatus === 'tangled'
+                  ? 'TANGLED'
+                  : t.kiteStatus === 'rescuing'
+                    ? 'DRONE'
+                    : t.lineSnagged
+                      ? t.snagSeverity === 'deep'
+                        ? 'SNAGGED'
+                        : 'BRUSH'
+                      : `AoA ${Math.round(t.aoaDeg)}°`;
+    this.hudAltitude.textContent = `${t.airspeed.toFixed(1)} m/s • Alt ${t.altitudeM.toFixed(1)}m • ${stateTag}`;
+
+    this.hudWindSpeed.textContent = `${t.windSpeedMph.toFixed(1)} / ${t.apparentWindMph.toFixed(1)} mph`;
+    const zoneTag = `${t.windZone} ${Math.round(t.windowAngleDeg)}°`;
+    const locPrefix = t.levelId === 'summit' ? 'Summit • ' : t.levelId === 'beach' ? 'Beach • ' : '';
+    this.hudWindDesc.textContent = t.inGustTunnelName ? `${t.inGustTunnelName} • ${zoneTag}` : `${locPrefix}${zoneTag}`;
+    this.hudWindArrow.style.transform = `rotate(${Math.round(t.windAzimuthDeg)}deg)`;
+
+    const spec = LINE_SPECS[t.lineWeight];
+    const pct = Math.min(100, Math.round(t.tensionRatio * 100));
+    const kg = t.tensionN / 9.81;
+    const effMax = Math.round(t.effectiveMaxTensionN);
+    const wornTag = effMax < spec.maxTensionN - 2 ? ` (${effMax} N worn)` : ` (${spec.maxTensionN} N)`;
+    this.hudLineLabel.textContent = `${spec.name}${wornTag}`;
+    this.hudTensionVal.textContent = `${Math.round(t.tensionN)} N • ${kg.toFixed(1)} kg (${pct}%)`;
+    this.hudTensionFill.style.width = `${pct}%`;
+    this.hudLrTension.textContent = `L ${Math.round(t.leftTensionN)}N / R ${Math.round(t.rightTensionN)}N`;
+
+    // Pilot Ground Stance & Live Speed (mph)
+    if (t.pilotSpeedMph >= 0.4) {
+      const sign =
+        t.pilotMotionLabel === 'Power Sprint' || t.pilotMotionLabel === 'Gain Ground'
+          ? '+'
+          : t.pilotMotionLabel === 'Give Ground'
+            ? '-'
+            : '';
+      const shortLbl =
+        t.pilotMotionLabel === 'Power Sprint'
+          ? 'Run Back!'
+          : t.pilotMotionLabel === 'Gain Ground'
+            ? 'Gain'
+            : t.pilotMotionLabel === 'Give Ground'
+              ? 'Give'
+              : 'Step';
+      this.hudPilotStance.textContent = `${shortLbl} ${sign}${t.pilotSpeedMph.toFixed(1)} mph`;
+    } else {
+      this.hudPilotStance.textContent = 'Planted';
+    }
+    this.hudPilotStance.className =
+      t.pilotMotionLabel === 'Power Sprint' || t.pilotMotionLabel === 'Gain Ground'
+        ? 'pilot-gain'
+        : t.pilotMotionLabel === 'Give Ground'
+          ? 'pilot-give'
+          : '';
+
+    this.hudPitch.textContent = `${Math.round(t.bridlePitchDeg)}° / ${Math.round(t.aoaDeg)}°`;
+    this.hudLength.textContent =
+      t.lineSnagged && t.snagSeverity === 'deep'
+        ? `${t.snagFreeLengthM.toFixed(1)}m Free (Snag)`
+        : t.slackAmount > 0.25
+          ? `${t.lineLengthM}m (Slack)`
+          : `${t.lineLengthM}m Fixed`;
+
+    const absW = Math.abs(t.wrapCount);
+    if (absW === 0) {
+      this.hudWraps.textContent = '0';
+      this.hudWraps.className = '';
+    } else {
+      const dir = t.wrapCount > 0 ? 'CW' : 'CCW';
+      this.hudWraps.textContent = `${absW} ${dir}`;
+      this.hudWraps.className = absW >= spec.maxSafeWraps - 1 ? 'wrap-danger' : absW >= 3 ? 'wrap-warn' : '';
+    }
+
+    // Line Health % (shows L/R if asymmetric, else single clean %)
+    const lLinePct = Math.round(t.leftLineHealth * 100);
+    const rLinePct = Math.round(t.rightLineHealth * 100);
+    const minLinePct = Math.min(lLinePct, rLinePct);
+    this.hudLineHealth.textContent = Math.abs(lLinePct - rLinePct) >= 4 ? `${lLinePct}/${rLinePct}%` : `${minLinePct}%`;
+    this.hudLineHealth.className = minLinePct < 45 ? 'wrap-danger' : minLinePct < 75 ? 'wrap-warn' : '';
+
+    // Kite Condition % (Sail + Carbon Spars)
+    const condPct = Math.round(t.kiteCondition * 100);
+    this.hudIntegrity.textContent = `${condPct}%`;
+    this.hudIntegrity.className = condPct < 45 ? 'wrap-danger' : condPct < 75 ? 'wrap-warn' : '';
+
+    // Contextual alerts with Drone [T] & Reset [R] access
+    this.btnRescueInline.style.display = 'none';
+    this.btnResetInline.style.display = 'none';
+
+    if (t.kiteStatus === 'crashed') {
+      this.hudAlert.className = 'alert-pill';
+      this.hudAlertText.textContent = t.statusReason;
+      this.btnRescueInline.style.display = 'inline-block';
+      this.btnResetInline.style.display = 'inline-block';
+      this.hudAlert.style.display = 'inline-flex';
+    } else if (t.kiteStatus === 'tangled') {
+      this.hudAlert.className = 'alert-pill';
+      this.hudAlertText.textContent = t.statusReason || 'Tangled in Pine Branches!';
+      this.btnRescueInline.style.display = 'inline-block';
+      this.btnResetInline.style.display = 'inline-block';
+      this.hudAlert.style.display = 'inline-flex';
+    } else if (t.kiteStatus === 'rescuing') {
+      this.hudAlert.className = 'alert-pill info';
+      this.hudAlertText.textContent = t.statusReason;
+      this.hudAlert.style.display = 'inline-flex';
+    } else if (t.kiteStatus === 'landed') {
+      this.hudAlert.className = 'alert-pill land';
+      this.hudAlertText.textContent = t.statusReason;
+      this.btnResetInline.style.display = t.statusReason.startsWith('Clean Launch Ready') ? 'none' : 'inline-block';
+      this.hudAlert.style.display = 'inline-flex';
+    } else if (t.lineSnagged) {
+      const which =
+        t.leftLineSnagged && t.rightLineSnagged
+          ? 'Both Lines'
+          : t.leftLineSnagged
+            ? 'Left Line'
+            : 'Right Line';
+      const obs = t.snagObstacleLabel ?? 'Obstacle';
+      if (t.snagSeverity === 'foliage') {
+        this.hudAlert.className = 'alert-pill warn';
+        this.hudAlertText.textContent = `${which} Clipping ${obs} — Pulling loose!`;
+      } else {
+        this.hudAlert.className = 'alert-pill';
+        this.hudAlertText.textContent = `${which} Snagged on ${obs} (${t.snagFreeLengthM.toFixed(1)}m free) — Fly back to unwrap or [T] Drone`;
+        this.btnRescueInline.style.display = 'inline-block';
+      }
+      this.hudAlert.style.display = 'inline-flex';
+    } else if (t.tensionRatio > 0.85) {
+      this.hudAlert.className = 'alert-pill';
+      this.hudAlertText.textContent = 'HIGH TENSION! Give Ground or Steer to Window Edge!';
+      this.hudAlert.style.display = 'inline-flex';
+    } else if (absW >= spec.maxSafeWraps - 1) {
+      const unwind =
+        t.wrapCount > 0
+          ? t.controlScheme === 'dualsense'
+            ? 'Left (L-Stick ← / L2)'
+            : t.controlScheme === 'symmetric'
+              ? 'Left (S)'
+              : t.controlScheme === 'mouse'
+                ? 'Left (Mouse ←)'
+                : 'Left (A)'
+          : t.controlScheme === 'dualsense'
+            ? 'Right (L-Stick → / R2)'
+            : t.controlScheme === 'symmetric'
+              ? 'Right (;)'
+              : t.controlScheme === 'mouse'
+                ? 'Right (Mouse →)'
+                : 'Right (D)';
+      this.hudAlert.className = 'alert-pill';
+      this.hudAlertText.textContent = `Heavy Twist (${absW})! Spin ${unwind} to unwrap`;
+      this.hudAlert.style.display = 'inline-flex';
+    } else if (t.landingReady) {
+      this.hudAlert.className = 'alert-pill land';
+      this.hudAlertText.textContent = 'Clean Landing Envelope — Settle upright to touch down';
+      this.hudAlert.style.display = 'inline-flex';
+    } else if (t.turtleState === 'active') {
+      this.hudAlert.className = 'alert-pill info';
+      this.hudAlertText.textContent = t.statusReason;
+      this.hudAlert.style.display = 'inline-flex';
+    } else if (t.kiteStatus === 'stalled') {
+      this.hudAlert.className = 'alert-pill warn';
+      this.hudAlertText.textContent = t.statusReason;
+      this.hudAlert.style.display = 'inline-flex';
+    } else {
+      this.hudAlert.style.display = 'none';
+    }
+  }
+}
+
+function formatTime(sec: number): string {
+  const s = Math.max(0, Math.floor(sec));
+  const m = Math.floor(s / 60);
+  const rem = s % 60;
+  return `${m}:${rem < 10 ? '0' : ''}${rem}`;
+}
