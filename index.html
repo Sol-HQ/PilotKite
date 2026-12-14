@@ -1,0 +1,2046 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+  <meta name="pillowfort:mobile-ready">
+  <title>Aero Breeze Flight</title>
+  <script src="https://www.gstatic.com/pillowfort/storage/v1.js" crossorigin="anonymous"></script><script src="https://www.gstatic.com/pillowfort/touch-gamepad/v1.js" crossorigin="anonymous"></script>
+  <script type="importmap">
+  {
+    "imports": {
+      "three": "https://cdn.jsdelivr.net/npm/three@0.186.1/build/three.module.js",
+      "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.186.1/examples/jsm/",
+      "@dimforge/rapier3d-compat": "https://cdn.jsdelivr.net/npm/@dimforge/rapier3d-compat@0.21.0/dist/rapier.mjs"
+    }
+  }
+  </script>
+  <style>
+    @font-face {
+      font-family: 'SpectralDisplay';
+      src: url('assets/fonts/Spectral-Bold.ttf') format('truetype');
+      font-weight: 700;
+      font-style: normal;
+      font-display: swap;
+    }
+    @font-face {
+      font-family: 'VarelaUI';
+      src: url('assets/fonts/VarelaRound-Regular.ttf') format('truetype');
+      font-weight: 400;
+      font-style: normal;
+      font-display: swap;
+    }
+
+    * {
+      box-sizing: border-box;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100vw;
+      height: 100dvh;
+      overflow: hidden;
+      background: #8cc4db;
+      font-family: 'VarelaUI', sans-serif;
+      color: #2b241d;
+    }
+
+    #game-root {
+      position: relative;
+      width: 100vw;
+      height: 100dvh;
+      overflow: hidden;
+    }
+
+    #game-canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+      touch-action: none;
+      cursor: grab;
+    }
+
+    #game-canvas:active {
+      cursor: grabbing;
+    }
+
+    #game-canvas.mouse-flight-active {
+      cursor: crosshair;
+    }
+
+    #mouse-flight-reticle {
+      position: absolute;
+      left: 0;
+      top: 0;
+      width: 34px;
+      height: 34px;
+      margin-left: -17px;
+      margin-top: -17px;
+      border-radius: 50%;
+      border: 2px solid rgba(20, 126, 136, 0.85);
+      box-shadow: 0 0 0 2px rgba(255, 250, 240, 0.72), 0 2px 10px rgba(18, 62, 68, 0.25);
+      pointer-events: none;
+      z-index: 9;
+      opacity: 0;
+      transform: translate3d(-100px, -100px, 0) scale(1);
+      transition: opacity 0.14s ease, transform 0.08s ease-out, border-color 0.12s ease;
+    }
+
+    #mouse-flight-reticle::after {
+      content: '';
+      position: absolute;
+      left: 50%;
+      top: 50%;
+      width: 6px;
+      height: 6px;
+      margin-left: -3px;
+      margin-top: -3px;
+      border-radius: 50%;
+      background: #c4432b;
+      box-shadow: 0 0 0 1.5px rgba(255, 250, 240, 0.9);
+    }
+
+    #mouse-flight-reticle.visible {
+      opacity: 1;
+    }
+
+    #mouse-flight-reticle.trick-pulse {
+      border-color: #c4432b;
+    }
+
+    #mouse-flight-reticle.holding {
+      border-color: #106a73;
+      border-width: 2.5px;
+      box-shadow: 0 0 0 3px rgba(255, 250, 240, 0.85), 0 3px 12px rgba(18, 62, 68, 0.32);
+    }
+
+    /* Diegetic watercolor-parchment HUD overlay */
+    #ui-layer {
+      position: absolute;
+      inset: 0;
+      pointer-events: none;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      padding: clamp(10px, 1.6vw, 16px);
+      z-index: 10;
+    }
+
+    .hud-top {
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 10px;
+      width: 100%;
+    }
+
+    .hud-card {
+      background: rgba(252, 247, 236, 0.90);
+      border: 2px solid rgba(68, 53, 39, 0.42);
+      border-radius: 14px;
+      box-shadow: 0 6px 18px rgba(34, 42, 48, 0.18), inset 0 1px 0 rgba(255, 255, 255, 0.8);
+      backdrop-filter: blur(4px);
+      padding: 7px 11px;
+    }
+
+    .hud-telemetry {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+      flex: 0 1 auto;
+      max-width: 440px;
+    }
+
+    .stat-block {
+      display: flex;
+      flex-direction: column;
+      min-width: 58px;
+    }
+
+    .stat-label {
+      font-size: 10.5px;
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+      color: #6b5a49;
+    }
+
+    .stat-value-row {
+      display: flex;
+      align-items: baseline;
+      gap: 6px;
+    }
+
+    .stat-value {
+      font-family: 'SpectralDisplay', serif;
+      font-size: 18px;
+      line-height: 1.1;
+      color: #241d17;
+    }
+
+    .combo-badge {
+      display: none;
+      font-size: 11px;
+      font-weight: bold;
+      padding: 1px 6px;
+      border-radius: 999px;
+      background: #c4432b;
+      color: #fffaf2;
+    }
+
+    .stat-sub {
+      font-size: 11px;
+      color: #5c4e41;
+    }
+
+    .wind-pill {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding-left: 10px;
+      border-left: 1px solid rgba(68, 53, 39, 0.2);
+    }
+
+    .wind-arrow {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 28px;
+      height: 28px;
+      border-radius: 50%;
+      background: rgba(24, 138, 148, 0.16);
+      border: 1.5px solid rgba(24, 138, 148, 0.55);
+      color: #126670;
+      font-size: 15px;
+      font-weight: bold;
+      transition: transform 0.15s ease-out;
+    }
+
+    .hud-center-banner {
+      flex: 1 1 200px;
+      min-width: 0;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 6px;
+      max-width: 350px;
+      margin: 0 auto;
+    }
+
+    .alert-pill {
+      pointer-events: auto;
+      display: none;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+      justify-content: center;
+      padding: 6px 14px;
+      border-radius: 18px;
+      font-size: 12.5px;
+      line-height: 1.28;
+      font-weight: bold;
+      color: #fffaf2;
+      background: rgba(196, 67, 46, 0.94);
+      border: 2px solid #fff3dc;
+      box-shadow: 0 6px 18px rgba(0, 0, 0, 0.24);
+      text-align: center;
+      animation: pulseAlert 1.2s ease-in-out infinite;
+    }
+
+    .alert-pill.info {
+      background: rgba(20, 126, 136, 0.94);
+      animation: none;
+    }
+
+    .alert-pill.warn {
+      background: rgba(206, 124, 24, 0.94);
+    }
+
+    .alert-pill.land {
+      background: rgba(31, 140, 102, 0.94);
+      animation: none;
+    }
+
+    @keyframes pulseAlert {
+      0%, 100% { transform: scale(1); }
+      50% { transform: scale(1.03); }
+    }
+
+    .hud-actions {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      pointer-events: auto;
+      flex-wrap: wrap;
+      justify-content: flex-end;
+    }
+
+    .btn-craft {
+      pointer-events: auto;
+      font-family: 'VarelaUI', sans-serif;
+      font-size: 12px;
+      padding: 6px 10px;
+      border-radius: 10px;
+      border: 2px solid rgba(68, 53, 39, 0.45);
+      background: rgba(252, 247, 236, 0.92);
+      color: #2b241d;
+      cursor: pointer;
+      box-shadow: 0 3px 10px rgba(34, 42, 48, 0.16);
+      transition: transform 0.1s ease, background 0.15s ease;
+      white-space: nowrap;
+    }
+
+    .btn-craft:hover {
+      background: #fffdf7;
+      transform: translateY(-1px);
+    }
+
+    .btn-craft:active {
+      transform: translateY(1px);
+    }
+
+    .btn-craft.active {
+      border-color: #178691;
+      background: #e9f9fa;
+      color: #0e5860;
+      font-weight: bold;
+    }
+
+    .btn-craft.drone-ready {
+      border-color: #178691;
+      background: #178691;
+      color: #ffffff;
+      font-weight: bold;
+      animation: pulseAlert 1.2s ease-in-out infinite;
+    }
+
+    .btn-primary {
+      font-family: 'SpectralDisplay', serif;
+      font-size: 19px;
+      padding: 10px 24px;
+      border-radius: 14px;
+      border: 2px solid #752517;
+      background: linear-gradient(180deg, #e25f43 0%, #c4432b 100%);
+      color: #fffaf2;
+      cursor: pointer;
+      box-shadow: 0 6px 18px rgba(145, 42, 24, 0.35), inset 0 1px 0 rgba(255, 224, 200, 0.5);
+      transition: transform 0.12s ease, filter 0.15s ease;
+    }
+
+    .btn-primary:hover {
+      filter: brightness(1.07);
+      transform: translateY(-1px);
+    }
+
+    .btn-primary:active {
+      transform: translateY(1px);
+    }
+
+    .btn-drone-lg {
+      font-family: 'SpectralDisplay', serif;
+      font-size: 18px;
+      padding: 10px 20px;
+      border-radius: 14px;
+      border: 2px solid #0e565e;
+      background: linear-gradient(180deg, #219ba8 0%, #147680 100%);
+      color: #fffaf2;
+      cursor: pointer;
+      box-shadow: 0 6px 16px rgba(18, 95, 104, 0.32), inset 0 1px 0 rgba(208, 250, 255, 0.45);
+      transition: transform 0.12s ease, filter 0.15s ease;
+    }
+
+    .btn-drone-lg:hover {
+      filter: brightness(1.08);
+      transform: translateY(-1px);
+    }
+
+    .btn-rescue {
+      font-family: 'VarelaUI', sans-serif;
+      font-size: 12px;
+      padding: 4px 10px;
+      border-radius: 999px;
+      border: 1.5px solid #fff3dc;
+      background: #178691;
+      color: #ffffff;
+      cursor: pointer;
+      font-weight: bold;
+      white-space: nowrap;
+    }
+
+    .btn-reset-inline {
+      font-family: 'VarelaUI', sans-serif;
+      font-size: 12px;
+      padding: 4px 10px;
+      border-radius: 999px;
+      border: 1.5px solid #fff3dc;
+      background: #2e7d5b;
+      color: #ffffff;
+      cursor: pointer;
+      font-weight: bold;
+      white-space: nowrap;
+    }
+
+    .btn-reset-launch {
+      border-color: rgba(31, 140, 102, 0.7);
+      background: rgba(235, 250, 242, 0.94);
+      color: #165e44;
+      font-weight: bold;
+    }
+
+    /* Middle flexible row holding the always-visible Controls & Trick Combos panel without overlapping top/bottom HUD */
+    .hud-middle {
+      flex: 1;
+      display: flex;
+      justify-content: flex-end;
+      align-items: flex-start;
+      padding: 6px 0;
+      min-height: 0;
+      pointer-events: none;
+    }
+
+    /* Compact, always-readable Controls & Trick Combos Reference Panel */
+    .combos-panel {
+      width: 248px;
+      max-height: 100%;
+      overflow-y: auto;
+      pointer-events: auto;
+      padding: 7px 10px;
+      font-size: 10.6px;
+      line-height: 1.3;
+      color: #382e25;
+      z-index: 12;
+    }
+
+    .combos-panel.hidden {
+      display: none;
+    }
+
+    .combos-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      border-bottom: 1px solid rgba(68, 53, 39, 0.22);
+      padding-bottom: 3px;
+      margin-bottom: 4px;
+    }
+
+    .combos-title {
+      font-family: 'SpectralDisplay', serif;
+      font-size: 13.5px;
+      color: #241d17;
+    }
+
+    .combos-close {
+      background: none;
+      border: none;
+      font-size: 13px;
+      color: #6b5a49;
+      cursor: pointer;
+      padding: 0 4px;
+      font-weight: bold;
+    }
+
+    .combos-section {
+      font-size: 9.5px;
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+      color: #156e78;
+      font-weight: bold;
+      margin: 5px 0 2px;
+    }
+
+    .combo-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: baseline;
+      gap: 6px;
+      padding: 1.5px 0;
+      border-bottom: 1px dashed rgba(68, 53, 39, 0.10);
+    }
+
+    .combo-row:last-child {
+      border-bottom: none;
+    }
+
+    .combo-name {
+      font-weight: bold;
+      color: #2b241d;
+    }
+
+    .combo-keys {
+      text-align: right;
+      color: #4f4134;
+      white-space: nowrap;
+    }
+
+    kbd {
+      display: inline-block;
+      padding: 0px 4px;
+      font-family: 'VarelaUI', sans-serif;
+      font-size: 9.8px;
+      font-weight: bold;
+      color: #241d17;
+      background: #fffdf7;
+      border: 1px solid rgba(68, 53, 39, 0.45);
+      border-bottom-width: 2px;
+      border-radius: 4px;
+      line-height: 1.3;
+    }
+
+    .disc-tag {
+      display: inline-block;
+      font-size: 8.5px;
+      padding: 0px 4px;
+      border-radius: 4px;
+      font-weight: bold;
+      vertical-align: middle;
+      margin-left: 2px;
+    }
+
+    .disc-prec { background: rgba(23, 134, 145, 0.16); color: #11626a; }
+    .disc-free { background: rgba(196, 67, 43, 0.15); color: #9c301c; }
+    .disc-pow  { background: rgba(212, 138, 22, 0.20); color: #8c5607; }
+
+    /* Bottom Tension & Pilot Deck */
+    .hud-bottom {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 5px;
+      margin-bottom: 2px;
+    }
+
+    .tension-deck {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+      justify-content: center;
+      padding: 7px 13px;
+      max-width: min(860px, 96vw);
+    }
+
+    .tension-meter-wrap {
+      display: flex;
+      flex-direction: column;
+      gap: 3px;
+      min-width: 185px;
+      flex: 1;
+    }
+
+    .tension-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px;
+      font-size: 11.5px;
+      color: #4f4134;
+    }
+
+    .tension-track {
+      width: 100%;
+      height: 10px;
+      border-radius: 999px;
+      background: rgba(68, 53, 39, 0.16);
+      border: 1px solid rgba(68, 53, 39, 0.3);
+      overflow: hidden;
+    }
+
+    .tension-fill {
+      height: 100%;
+      width: 30%;
+      border-radius: 999px;
+      background: linear-gradient(90deg, #27997a 0%, #e0a028 65%, #d6402a 100%);
+      transition: width 0.08s linear;
+    }
+
+    .trim-chip {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      padding: 0 8px;
+      border-left: 1px solid rgba(68, 53, 39, 0.2);
+      font-size: 11px;
+      white-space: nowrap;
+    }
+
+    .trim-chip strong {
+      font-family: 'SpectralDisplay', serif;
+      font-size: 14.5px;
+      color: #241d17;
+    }
+
+    .trim-chip strong.wrap-warn { color: #c26f13; }
+    .trim-chip strong.wrap-danger { color: #c43625; }
+    .trim-chip strong.pilot-gain { color: #197a5b; }
+    .trim-chip strong.pilot-give { color: #157485; }
+
+    .controls-hint {
+      background: rgba(41, 34, 28, 0.72);
+      color: #f9f3e6;
+      padding: 4px 12px;
+      border-radius: 999px;
+      font-size: 11.2px;
+      letter-spacing: 0.015em;
+      text-shadow: 0 1px 2px rgba(0, 0, 0, 0.5);
+      text-align: center;
+    }
+
+    /* Overlays over Live 3D World */
+    .overlay-backdrop {
+      position: absolute;
+      inset: 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 14px;
+      background: radial-gradient(circle at center, rgba(247, 240, 224, 0.14) 0%, rgba(28, 42, 52, 0.38) 100%);
+      pointer-events: auto;
+      z-index: 20;
+    }
+
+    .overlay-backdrop.hidden {
+      display: none;
+    }
+
+    .journal-panel {
+      width: min(760px, 95vw);
+      max-height: 96dvh;
+      overflow-y: auto;
+      background: linear-gradient(170deg, rgba(254, 250, 240, 0.95) 0%, rgba(246, 237, 219, 0.93) 100%);
+      border: 2.5px solid #4d3c2d;
+      border-radius: 18px;
+      padding: clamp(7px, 1.1vw, 10px) clamp(12px, 1.8vw, 16px);
+      box-shadow: 0 18px 46px rgba(24, 30, 36, 0.32), inset 0 0 0 4px rgba(212, 188, 150, 0.30);
+      text-align: center;
+    }
+
+    .game-title {
+      font-family: 'SpectralDisplay', serif;
+      font-size: clamp(21px, 2.8vw, 27px);
+      line-height: 1.04;
+      margin: 0 0 1px;
+      color: #282019;
+      text-shadow: 0 2px 0 rgba(255, 255, 255, 0.7);
+    }
+
+    .game-subtitle {
+      font-size: 11.5px;
+      color: #5d4c3d;
+      margin: 0 0 3px;
+    }
+
+    .setup-section-label {
+      font-size: 10px;
+      font-weight: bold;
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+      color: #156e78;
+      text-align: left;
+      margin: 3px 0 2px;
+    }
+
+    .level-grid {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 5px;
+      margin: 0 0 3px;
+      text-align: left;
+    }
+
+    .line-grid {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 5px;
+      margin: 0 0 3px;
+      text-align: left;
+    }
+
+    @media (max-width: 560px) {
+      .line-grid, .level-grid {
+        grid-template-columns: 1fr;
+      }
+    }
+
+    .line-card {
+      padding: 4px 7px;
+      border-radius: 10px;
+      border: 2px solid rgba(77, 60, 45, 0.28);
+      background: rgba(255, 253, 248, 0.80);
+      cursor: pointer;
+      transition: transform 0.12s ease, border-color 0.15s ease, background 0.15s ease;
+    }
+
+    .line-card:hover {
+      transform: translateY(-2px);
+      border-color: rgba(23, 134, 145, 0.7);
+    }
+
+    .line-card.selected {
+      border-color: #c4432b;
+      background: #fff9f0;
+      box-shadow: 0 4px 14px rgba(196, 67, 43, 0.2);
+    }
+
+    .line-card-title {
+      font-family: 'SpectralDisplay', serif;
+      font-size: 13.5px;
+      color: #241d17;
+      margin-bottom: 1px;
+    }
+
+    .line-card-badge {
+      display: inline-block;
+      font-size: 9.4px;
+      padding: 0.5px 5px;
+      border-radius: 999px;
+      background: rgba(23, 134, 145, 0.14);
+      color: #11626a;
+      margin-bottom: 1px;
+    }
+
+    .line-card-desc {
+      font-size: 9.8px;
+      line-height: 1.2;
+      color: #544537;
+    }
+
+    .summary-stats {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 8px;
+      margin: 10px 0;
+    }
+
+    .summary-cell {
+      background: rgba(255, 253, 248, 0.78);
+      border: 1.5px solid rgba(77, 60, 45, 0.22);
+      border-radius: 10px;
+      padding: 7px 10px;
+    }
+
+    .summary-cell span {
+      display: block;
+      font-size: 10.5px;
+      text-transform: uppercase;
+      color: #6b5a49;
+    }
+
+    .summary-cell strong {
+      font-family: 'SpectralDisplay', serif;
+      font-size: 18px;
+      color: #241d17;
+    }
+
+    .controls-legend {
+      font-size: 11px;
+      color: #5b4b3d;
+      margin-top: 6px;
+      line-height: 1.35;
+    }
+
+    /* Settings Form Layout */
+    .settings-grid {
+      display: flex;
+      flex-direction: column;
+      gap: 9px;
+      text-align: left;
+      margin: 10px 0 12px;
+    }
+
+    .setting-row {
+      background: rgba(255, 253, 248, 0.78);
+      border: 1.5px solid rgba(77, 60, 45, 0.22);
+      border-radius: 12px;
+      padding: 8px 11px;
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+    }
+
+    .setting-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 13px;
+      font-weight: bold;
+      color: #2b241d;
+    }
+
+    .setting-val {
+      font-family: 'SpectralDisplay', serif;
+      font-size: 14.5px;
+      color: #146e78;
+    }
+
+    .setting-slider {
+      width: 100%;
+      accent-color: #c4432b;
+      cursor: pointer;
+    }
+
+    .preset-row {
+      display: flex;
+      gap: 6px;
+      flex-wrap: wrap;
+    }
+
+    .preset-btn {
+      flex: 1;
+      min-width: 90px;
+      padding: 5px 8px;
+      border-radius: 8px;
+      border: 1.5px solid rgba(77, 60, 45, 0.35);
+      background: #fdf9f0;
+      color: #2b241d;
+      font-family: 'VarelaUI', sans-serif;
+      font-size: 11.5px;
+      cursor: pointer;
+    }
+
+    .preset-btn.active {
+      border-color: #c4432b;
+      background: #fff0e6;
+      color: #8f2614;
+      font-weight: bold;
+    }
+
+    .setting-inline {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+    }
+
+    .settings-footer {
+      display: flex;
+      justify-content: center;
+      gap: 10px;
+      flex-wrap: wrap;
+      margin-top: 8px;
+    }
+
+    #settings-overlay {
+      z-index: 30;
+    }
+
+    #settings-overlay .journal-panel {
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+    }
+
+    .settings-header-bar {
+      position: relative;
+      flex-shrink: 0;
+    }
+
+    .settings-close-x {
+      position: absolute;
+      top: 0;
+      right: 0;
+      width: 30px;
+      height: 30px;
+      border-radius: 999px;
+      border: 1.5px solid rgba(77, 60, 45, 0.35);
+      background: rgba(255, 253, 248, 0.9);
+      color: #4d3c2d;
+      font-size: 16px;
+      font-weight: bold;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .settings-close-x:hover {
+      background: #fff;
+      color: #c4432b;
+      border-color: #c4432b;
+    }
+
+    #settings-overlay .settings-grid {
+      overflow-y: auto;
+      padding-right: 4px;
+      margin: 8px 0;
+      flex: 1;
+      min-height: 0;
+    }
+
+    #settings-overlay .settings-footer {
+      flex-shrink: 0;
+      padding-top: 8px;
+      margin-top: 0;
+      border-top: 1px solid rgba(77, 60, 45, 0.18);
+    }
+
+    .title-actions {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 10px;
+      flex-wrap: wrap;
+      margin-top: 4px;
+    }
+
+    .btn-title-secondary {
+      font-family: 'VarelaUI', sans-serif;
+      font-size: 14px;
+      font-weight: bold;
+      padding: 10px 16px;
+      border-radius: 14px;
+      border: 2px solid rgba(23, 134, 145, 0.72);
+      background: rgba(233, 249, 250, 0.94);
+      color: #0e5860;
+      cursor: pointer;
+      box-shadow: 0 4px 12px rgba(24, 52, 58, 0.14);
+      transition: transform 0.12s ease, background 0.15s ease;
+    }
+
+    .btn-title-secondary:hover {
+      background: #f2fcfd;
+      transform: translateY(-1px);
+    }
+
+    .title-scheme-grid {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 5px;
+      margin: 0 0 5px;
+      text-align: left;
+    }
+
+    @media (max-width: 780px) {
+      .title-scheme-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+      }
+    }
+
+    @media (max-width: 520px) {
+      .title-scheme-grid {
+        grid-template-columns: 1fr;
+      }
+    }
+
+    .gamepad-status-pill {
+      display: inline-block;
+      font-size: 9.5px;
+      font-weight: bold;
+      padding: 1px 6px;
+      border-radius: 999px;
+      margin-left: 4px;
+      vertical-align: middle;
+      background: rgba(77, 60, 45, 0.14);
+      color: #5b4b3d;
+    }
+
+    .gamepad-status-pill.connected {
+      background: rgba(31, 140, 102, 0.20);
+      color: #13684a;
+    }
+
+    .combos-scheme-row {
+      display: flex;
+      gap: 4px;
+      margin-bottom: 5px;
+    }
+
+    .combos-scheme-row .preset-btn {
+      min-width: 0;
+      padding: 3px 5px;
+      font-size: 10px;
+    }
+
+    .scheme-bindings-box {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 6px;
+      margin-top: 4px;
+      font-size: 11.5px;
+      color: #3f342a;
+    }
+
+    @media (max-width: 520px) {
+      .scheme-bindings-box {
+        grid-template-columns: 1fr;
+      }
+    }
+
+    .scheme-hand-card {
+      background: rgba(246, 239, 224, 0.85);
+      border: 1px solid rgba(77, 60, 45, 0.22);
+      border-radius: 8px;
+      padding: 6px 8px;
+      line-height: 1.45;
+    }
+
+    .scheme-hand-title {
+      font-size: 10px;
+      font-weight: bold;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      color: #156e78;
+      margin-bottom: 2px;
+    }
+
+    /* Pilot Profile Bar & Sign-In / Leaderboard Modal */
+    .pilot-strip {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      flex-wrap: wrap;
+      background: rgba(23, 134, 145, 0.10);
+      border: 1.5px solid rgba(23, 134, 145, 0.42);
+      border-radius: 10px;
+      padding: 4px 10px;
+      margin: 2px 0 4px;
+      text-align: left;
+    }
+
+    .pilot-strip-info {
+      display: flex;
+      align-items: baseline;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    .pilot-callsign-badge {
+      font-family: 'SpectralDisplay', serif;
+      font-size: 16px;
+      color: #0e5860;
+    }
+
+    .pilot-strip-meta {
+      font-size: 11.5px;
+      color: #4f4134;
+    }
+
+    .btn-pilot-switch {
+      font-family: 'VarelaUI', sans-serif;
+      font-size: 12px;
+      font-weight: bold;
+      padding: 5px 11px;
+      border-radius: 9px;
+      border: 1.5px solid #156e78;
+      background: #178691;
+      color: #fffaf2;
+      cursor: pointer;
+      white-space: nowrap;
+      transition: transform 0.1s ease, filter 0.15s ease;
+    }
+
+    .btn-pilot-switch:hover {
+      filter: brightness(1.08);
+      transform: translateY(-1px);
+    }
+
+    #profile-overlay {
+      z-index: 35;
+    }
+
+    #profile-overlay .journal-panel {
+      width: min(640px, 95vw);
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+      padding: 14px 18px;
+    }
+
+    .profile-scroll {
+      overflow-y: auto;
+      flex: 1;
+      min-height: 0;
+      padding-right: 2px;
+      margin: 6px 0 8px;
+      text-align: left;
+    }
+
+    .signin-form {
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+      margin: 6px 0 4px;
+    }
+
+    .callsign-input {
+      flex: 1;
+      min-width: 180px;
+      font-family: 'VarelaUI', sans-serif;
+      font-size: 14px;
+      padding: 8px 12px;
+      border-radius: 10px;
+      border: 2px solid rgba(77, 60, 45, 0.38);
+      background: #fffdf8;
+      color: #241d17;
+      outline: none;
+      user-select: text;
+      -webkit-user-select: text;
+    }
+
+    .callsign-input:focus {
+      border-color: #178691;
+      box-shadow: 0 0 0 3px rgba(23, 134, 145, 0.16);
+    }
+
+    .signin-note {
+      font-size: 11px;
+      color: #6b5a49;
+      margin: 2px 0 8px;
+    }
+
+    .signin-error {
+      font-size: 11.5px;
+      color: #b83220;
+      font-weight: bold;
+      min-height: 15px;
+      margin-bottom: 4px;
+    }
+
+    .pilot-stats-bar {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 6px;
+      margin-bottom: 10px;
+    }
+
+    @media (max-width: 520px) {
+      .pilot-stats-bar {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+      }
+    }
+
+    .pilot-stat-pill {
+      background: rgba(255, 253, 248, 0.85);
+      border: 1.5px solid rgba(77, 60, 45, 0.22);
+      border-radius: 10px;
+      padding: 6px 8px;
+      text-align: center;
+    }
+
+    .pilot-stat-pill span {
+      display: block;
+      font-size: 9.5px;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      color: #6b5a49;
+    }
+
+    .pilot-stat-pill strong {
+      font-family: 'SpectralDisplay', serif;
+      font-size: 16px;
+      color: #241d17;
+    }
+
+    .leaderboard-list {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+
+    .lb-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 7px 10px;
+      border-radius: 10px;
+      border: 1.5px solid rgba(77, 60, 45, 0.22);
+      background: rgba(255, 253, 248, 0.82);
+      transition: border-color 0.15s ease, background 0.15s ease;
+    }
+
+    .lb-row.active-pilot {
+      border-color: #178691;
+      background: rgba(233, 249, 250, 0.92);
+    }
+
+    .lb-left {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      min-width: 0;
+    }
+
+    .lb-rank {
+      font-family: 'SpectralDisplay', serif;
+      font-size: 15px;
+      color: #c4432b;
+      min-width: 24px;
+    }
+
+    .lb-name-wrap {
+      display: flex;
+      flex-direction: column;
+      min-width: 0;
+    }
+
+    .lb-name {
+      font-family: 'SpectralDisplay', serif;
+      font-size: 14.5px;
+      color: #241d17;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      flex-wrap: wrap;
+    }
+
+    .lb-active-tag {
+      font-family: 'VarelaUI', sans-serif;
+      font-size: 9.5px;
+      font-weight: bold;
+      padding: 1px 6px;
+      border-radius: 999px;
+      background: #178691;
+      color: #fffaf2;
+    }
+
+    .lb-sub {
+      font-size: 10.5px;
+      color: #5d4c3d;
+    }
+
+    .lb-right {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-shrink: 0;
+    }
+
+    .lb-score {
+      font-family: 'SpectralDisplay', serif;
+      font-size: 16px;
+      color: #241d17;
+      text-align: right;
+      min-width: 52px;
+    }
+
+    .btn-lb-select {
+      font-family: 'VarelaUI', sans-serif;
+      font-size: 11px;
+      font-weight: bold;
+      padding: 4px 9px;
+      border-radius: 7px;
+      border: 1.5px solid rgba(77, 60, 45, 0.35);
+      background: #fdf9f0;
+      color: #2b241d;
+      cursor: pointer;
+    }
+
+    .btn-lb-select:hover {
+      border-color: #178691;
+      color: #0e5860;
+    }
+
+    .btn-lb-del {
+      background: none;
+      border: 1px solid rgba(184, 50, 32, 0.32);
+      border-radius: 6px;
+      color: #9c301c;
+      font-size: 11px;
+      padding: 3px 6px;
+      cursor: pointer;
+    }
+
+    .btn-lb-del:hover {
+      background: rgba(196, 67, 43, 0.12);
+    }
+
+    .new-best-pill {
+      display: none;
+      margin: 0 auto 6px;
+      padding: 3px 12px;
+      border-radius: 999px;
+      background: #c4432b;
+      color: #fffaf2;
+      font-size: 12px;
+      font-weight: bold;
+    }
+
+    /* Mode Toggle (Regular Play vs Progressive Play) */
+    .mode-toggle-row {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 6px;
+      margin: 2px 0 4px;
+    }
+
+    .mode-pill-btn {
+      display: flex;
+      flex-direction: row;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      flex-wrap: wrap;
+      padding: 4px 10px;
+      border-radius: 10px;
+      border: 2px solid rgba(77, 60, 45, 0.32);
+      background: rgba(255, 253, 248, 0.84);
+      color: #3a2e23;
+      cursor: pointer;
+      font-family: 'VarelaUI', sans-serif;
+      transition: transform 0.12s ease, border-color 0.15s ease, background 0.15s ease;
+    }
+
+    .mode-pill-btn:hover {
+      transform: translateY(-1px);
+      border-color: rgba(23, 134, 145, 0.72);
+    }
+
+    .mode-pill-btn.active {
+      border-color: #178691;
+      background: linear-gradient(180deg, #effbfc 0%, #ddf4f6 100%);
+      color: #0d5058;
+      box-shadow: 0 3px 10px rgba(23, 134, 145, 0.22);
+    }
+
+    .mode-pill-title {
+      font-family: 'SpectralDisplay', serif;
+      font-size: 14.5px;
+      line-height: 1.1;
+    }
+
+    .mode-pill-sub {
+      font-size: 10px;
+      color: #5b4c3e;
+    }
+
+    .mode-pill-btn.active .mode-pill-sub {
+      color: #13646d;
+    }
+
+    /* Wind-to-Line-Weight Match Advisor Bar */
+    .line-advisor-bar {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 7px;
+      flex-wrap: wrap;
+      padding: 3.5px 9px;
+      margin: 3px 0 3px;
+      border-radius: 9px;
+      border: 1.5px solid rgba(31, 140, 102, 0.45);
+      background: rgba(235, 250, 242, 0.92);
+      color: #17543c;
+      font-size: 10.6px;
+      line-height: 1.24;
+      text-align: left;
+    }
+
+    .line-advisor-bar.workable {
+      border-color: rgba(23, 134, 145, 0.45);
+      background: rgba(234, 248, 250, 0.92);
+      color: #0f565e;
+    }
+
+    .line-advisor-bar.heavy_drag {
+      border-color: rgba(206, 124, 24, 0.58);
+      background: rgba(255, 245, 224, 0.94);
+      color: #7c4909;
+    }
+
+    .line-advisor-bar.snap_risk {
+      border-color: rgba(196, 67, 43, 0.62);
+      background: rgba(255, 236, 232, 0.95);
+      color: #8f2213;
+    }
+
+    .line-advisor-badge {
+      font-weight: bold;
+      font-size: 9.8px;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      padding: 1px 6px;
+      border-radius: 999px;
+      background: rgba(31, 140, 102, 0.16);
+      white-space: nowrap;
+    }
+
+    .line-advisor-bar.workable .line-advisor-badge { background: rgba(23, 134, 145, 0.16); }
+    .line-advisor-bar.heavy_drag .line-advisor-badge { background: rgba(206, 124, 24, 0.20); }
+    .line-advisor-bar.snap_risk .line-advisor-badge { background: rgba(196, 67, 43, 0.18); }
+
+    .line-card.stage-locked {
+      opacity: 0.56;
+      cursor: not-allowed;
+      background: rgba(235, 228, 214, 0.72);
+    }
+
+    .line-card.stage-locked:hover {
+      transform: none;
+      border-color: rgba(77, 60, 45, 0.28);
+    }
+
+    .stage-status-tag {
+      display: inline-block;
+      font-size: 9px;
+      font-weight: bold;
+      padding: 1px 5px;
+      border-radius: 999px;
+      margin-left: 4px;
+      vertical-align: middle;
+    }
+
+    .stage-status-tag.cleared {
+      background: rgba(31, 140, 102, 0.18);
+      color: #126646;
+    }
+
+    .stage-status-tag.locked {
+      background: rgba(77, 60, 45, 0.16);
+      color: #5b4b3d;
+    }
+
+    /* Progressive Play Top-Center HUD Widget */
+    .progressive-hud-bar {
+      display: none;
+      flex-direction: column;
+      gap: 3px;
+      width: 100%;
+      max-width: 340px;
+      padding: 6px 11px;
+      background: rgba(252, 247, 236, 0.93);
+      border: 2px solid rgba(23, 134, 145, 0.62);
+      border-radius: 13px;
+      box-shadow: 0 6px 18px rgba(24, 48, 54, 0.22), inset 0 1px 0 rgba(255, 255, 255, 0.85);
+      pointer-events: none;
+    }
+
+    .progressive-hud-bar.visible {
+      display: flex;
+    }
+
+    .prog-hud-row {
+      display: flex;
+      align-items: baseline;
+      justify-content: space-between;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    .prog-stage-title {
+      font-family: 'SpectralDisplay', serif;
+      font-size: 13.5px;
+      color: #0f565e;
+    }
+
+    .prog-wind-tag {
+      font-size: 10.5px;
+      font-weight: bold;
+      color: #5a4a3c;
+    }
+
+    .prog-score-text {
+      font-family: 'SpectralDisplay', serif;
+      font-size: 14px;
+      color: #241d17;
+    }
+
+    .prog-timer-text {
+      font-family: 'SpectralDisplay', serif;
+      font-size: 15px;
+      color: #126670;
+    }
+
+    .prog-timer-text.warn { color: #c26f13; }
+    .prog-timer-text.danger { color: #c43625; animation: pulseAlert 0.8s ease-in-out infinite; }
+
+    .prog-track {
+      width: 100%;
+      height: 8px;
+      border-radius: 999px;
+      background: rgba(68, 53, 39, 0.16);
+      border: 1px solid rgba(68, 53, 39, 0.28);
+      overflow: hidden;
+    }
+
+    .prog-fill {
+      height: 100%;
+      width: 0%;
+      border-radius: 999px;
+      background: linear-gradient(90deg, #1d9a8f 0%, #37b878 65%, #e6b13a 100%);
+      transition: width 0.12s ease-out;
+    }
+
+    /* Stage Complete / Failed Callouts inside Gameover Overlay */
+    .stage-result-badge {
+      display: none;
+      margin: 0 auto 6px;
+      padding: 3px 13px;
+      border-radius: 999px;
+      font-size: 12px;
+      font-weight: bold;
+      letter-spacing: 0.03em;
+    }
+
+    .stage-result-badge.complete {
+      display: inline-block;
+      background: #1f8c66;
+      color: #fffaf2;
+    }
+
+    .stage-result-badge.failed {
+      display: inline-block;
+      background: #c4432b;
+      color: #fffaf2;
+    }
+
+    .stage-hint-box {
+      display: none;
+      margin: 6px 0 8px;
+      padding: 8px 12px;
+      border-radius: 11px;
+      border: 1.5px solid rgba(206, 124, 24, 0.62);
+      background: rgba(255, 245, 224, 0.95);
+      color: #784507;
+      font-size: 12px;
+      line-height: 1.35;
+      text-align: left;
+    }
+
+    .stage-hint-box.visible {
+      display: block;
+    }
+
+    .btn-next-stage {
+      font-family: 'SpectralDisplay', serif;
+      font-size: 19px;
+      padding: 10px 24px;
+      border-radius: 14px;
+      border: 2px solid #125c42;
+      background: linear-gradient(180deg, #27a87a 0%, #1b855f 100%);
+      color: #fffaf2;
+      cursor: pointer;
+      box-shadow: 0 6px 18px rgba(20, 108, 76, 0.34), inset 0 1px 0 rgba(210, 255, 236, 0.5);
+      transition: transform 0.12s ease, filter 0.15s ease;
+    }
+
+    .btn-next-stage:hover {
+      filter: brightness(1.07);
+      transform: translateY(-1px);
+    }
+
+    @media (max-width: 760px) {
+      .hud-telemetry {
+        gap: 8px;
+      }
+      .stat-value {
+        font-size: 16px;
+      }
+      .combos-panel {
+        width: min(232px, 84vw);
+      }
+    }
+    @media (max-width: 520px) {
+      .controls-hint {
+        display: none;
+      }
+    }
+    @media (max-height: 520px) {
+      .overlay-backdrop {
+        padding: 4px;
+      }
+      .journal-panel {
+        padding: 5px 10px;
+      }
+      .game-title {
+        font-size: 17px;
+        margin-bottom: 0;
+      }
+      .game-subtitle, .pilot-strip-meta, .mode-pill-sub, .line-card-desc, .controls-legend {
+        display: none;
+      }
+      .pilot-strip {
+        padding: 2px 8px;
+        margin: 2px 0;
+      }
+      .pilot-callsign-badge {
+        font-size: 13px;
+      }
+      .btn-pilot-switch {
+        font-size: 10.5px;
+        padding: 2px 8px;
+      }
+      .mode-toggle-row {
+        margin: 2px 0;
+        gap: 4px;
+      }
+      .mode-pill-btn {
+        padding: 2px 8px;
+      }
+      .mode-pill-title {
+        font-size: 12.5px;
+      }
+      .setup-section-label {
+        margin: 2px 0 1px;
+        font-size: 8.8px;
+      }
+      .level-grid, .line-grid, .title-scheme-grid {
+        gap: 4px;
+        margin-bottom: 2px;
+      }
+      .line-card {
+        padding: 2px 6px;
+      }
+      .line-card-title {
+        font-size: 11.5px;
+        margin-bottom: 0;
+      }
+      .line-card-badge {
+        font-size: 8.5px;
+        margin-bottom: 0;
+      }
+      .line-advisor-bar {
+        padding: 2px 7px;
+        margin: 2px 0;
+        font-size: 9.5px;
+      }
+      .title-actions {
+        margin-top: 3px;
+        gap: 8px;
+      }
+      .btn-primary, .btn-title-secondary {
+        font-size: 13px;
+        padding: 4px 14px;
+      }
+    }
+  </style>
+</head>
+<body>
+  <div id="game-root">
+    <canvas id="game-canvas"></canvas>
+    <div id="mouse-flight-reticle" aria-hidden="true"></div>
+
+    <div id="ui-layer">
+      <div class="hud-top">
+        <div class="hud-card hud-telemetry" id="hud-telemetry">
+          <div class="stat-block">
+            <span class="stat-label">Score</span>
+            <div class="stat-value-row">
+              <span class="stat-value" id="hud-score">0</span>
+              <span class="combo-badge" id="hud-combo">x1.5</span>
+            </div>
+            <span class="stat-sub" id="hud-best">Best 0 • 0:00</span>
+          </div>
+          <div class="stat-block">
+            <span class="stat-label">Airspeed</span>
+            <span class="stat-value" id="hud-airspeed">16.0 kt</span>
+            <span class="stat-sub" id="hud-altitude">8.2 m/s • Alt 6.0m • AoA 24°</span>
+          </div>
+          <div class="wind-pill">
+            <div class="wind-arrow" id="hud-wind-arrow">↑</div>
+            <div class="stat-block">
+              <span class="stat-label">True / Apparent Wind</span>
+              <span class="stat-value" id="hud-wind-speed">12.5 / 12.5 mph</span>
+              <span class="stat-sub" id="hud-wind-desc">Power Zone 22°</span>
+            </div>
+          </div>
+        </div>
+
+        <div class="hud-center-banner">
+          <div class="progressive-hud-bar" id="hud-progressive-bar">
+            <div class="prog-hud-row">
+              <span class="prog-stage-title" id="prog-stage-title">Stage 1/3 • Summit Practice</span>
+              <span class="prog-wind-tag" id="prog-wind-tag">Wind 7.5 mph (Light)</span>
+            </div>
+            <div class="prog-hud-row">
+              <span class="prog-score-text" id="prog-score-text">0 / 1,500 pts</span>
+              <span class="prog-timer-text" id="prog-timer-text">2:00</span>
+            </div>
+            <div class="prog-track">
+              <div class="prog-fill" id="prog-fill"></div>
+            </div>
+          </div>
+          <div class="alert-pill" id="hud-alert">
+            <span id="hud-alert-text">Tangled in Pine!</span>
+            <button class="btn-rescue" id="btn-rescue-inline" type="button">Deploy Drone [T]</button>
+            <button class="btn-reset-inline" id="btn-reset-inline" type="button">Reset Launch [R]</button>
+          </div>
+          <div class="alert-pill info" id="hud-toast">
+            <span id="hud-toast-text">Gust Tunnel!</span>
+          </div>
+        </div>
+
+        <div class="hud-actions">
+          <button class="btn-craft" id="btn-pilot-top" type="button" title="Pilot Profile &amp; Leaderboard">Pilot: SkyPilot</button>
+          <button class="btn-craft" id="btn-location" type="button">Pass</button>
+          <button class="btn-craft active" id="btn-combos" type="button" title="Toggle Key &amp; Trick Guide [C]">Key Guide [C]</button>
+          <button class="btn-craft" id="btn-drone-top" type="button">Drone [T]</button>
+          <button class="btn-craft btn-reset-launch" id="btn-reset-launch" type="button">Reset [R]</button>
+          <button class="btn-craft" id="btn-settings" type="button" title="Open Settings &amp; Control Presets [Tab or Esc]">Settings / Controls</button>
+          <button class="btn-craft" id="btn-setup" type="button">Line Set</button>
+          <button class="btn-craft" id="btn-mute" type="button">Sound: On</button>
+        </div>
+      </div>
+
+      <!-- Middle row: Always-visible Controls & Trick Combos Reference Panel (flex-safe, never overlaps top/bottom) -->
+      <div class="hud-middle">
+        <aside class="hud-card combos-panel hidden" id="hud-combos-panel" aria-label="Controls and Trick Combos">
+          <div class="combos-head">
+            <span class="combos-title" id="combos-title">Flight Controls &amp; Tricks</span>
+            <button class="combos-close" id="btn-combos-close" type="button" title="Hide [C]">✕</button>
+          </div>
+
+          <div class="combos-scheme-row" role="group" aria-label="Control Preset">
+            <button class="preset-btn active" data-scheme="standard" type="button">Standard</button>
+            <button class="preset-btn" data-scheme="symmetric" type="button">2-Hand</button>
+            <button class="preset-btn" data-scheme="dualsense" type="button">PS5</button>
+            <button class="preset-btn" data-scheme="mouse" type="button">Mouse</button>
+          </div>
+
+          <div id="combos-body-controls">
+            <div class="combos-section">Pilot Walk &amp; Dual-Line Handles</div>
+            <div class="combo-row"><span class="combo-name">Steer Left / Right</span><span class="combo-keys"><kbd>A</kbd> or <kbd>D</kbd> • <kbd>←</kbd>/<kbd>→</kbd></span></div>
+            <div class="combo-row"><span class="combo-name">Walk Fwd / Back</span><span class="combo-keys"><kbd>W</kbd> / <kbd>S</kbd></span></div>
+            <div class="combo-row"><span class="combo-name">Sidestep Left / Right</span><span class="combo-keys"><kbd>Q</kbd> / <kbd>E</kbd></span></div>
+            <div class="combo-row"><span class="combo-name">Sprint Walk</span><span class="combo-keys">Hold <kbd>Shift</kbd></span></div>
+            <div class="combo-row"><span class="combo-name">Dual Pull / Flare / Launch</span><span class="combo-keys"><kbd>Space</kbd></span></div>
+            <div class="combo-row"><span class="combo-name">Slack Wrist Pop</span><span class="combo-keys"><kbd>F</kbd></span></div>
+            <div class="combo-row"><span class="combo-name">Drone / Reset / Settings</span><span class="combo-keys"><kbd>T</kbd> / <kbd>R</kbd> / <kbd>Tab</kbd></span></div>
+          </div>
+
+          <div class="combos-section">Easy Trick Combos</div>
+          <div class="combo-row"><span class="combo-name">Axel 360° <span class="disc-tag disc-free">FREE</span></span><span class="combo-keys" id="combo-key-axel"><kbd>F</kbd>+<kbd>A</kbd> or <kbd>D</kbd> • <kbd>1</kbd>/<kbd>2</kbd></span></div>
+          <div class="combo-row"><span class="combo-name">Turtle Backflip <span class="disc-tag disc-free">FREE</span></span><span class="combo-keys" id="combo-key-turtle">Tap <kbd>F</kbd> • <kbd>3</kbd></span></div>
+          <div class="combo-row"><span class="combo-name">Lazy Susan <span class="disc-tag disc-free">FREE</span></span><span class="combo-keys" id="combo-key-lazy">Turtle → <kbd>A</kbd> or <kbd>D</kbd> • <kbd>5</kbd></span></div>
+          <div class="combo-row"><span class="combo-name">Fade Glide <span class="disc-tag disc-free">FREE</span></span><span class="combo-keys" id="combo-key-fade">Turtle → <kbd>Space</kbd> • <kbd>4</kbd></span></div>
+          <div class="combo-row"><span class="combo-name">Snap Stall <span class="disc-tag disc-prec">PRE</span></span><span class="combo-keys" id="combo-key-stall">Fast → <kbd>Space</kbd></span></div>
+          <div class="combo-row"><span class="combo-name">Power Dive / 360 <span class="disc-tag disc-pow">PWR</span></span><span class="combo-keys">Center + Carve</span></div>
+        </aside>
+      </div>
+
+      <div class="hud-bottom" id="hud-bottom">
+        <div class="hud-card tension-deck">
+          <div class="tension-meter-wrap">
+            <div class="tension-header">
+              <span id="hud-line-label">Medium 90 lb (118 N)</span>
+              <strong id="hud-tension-val">32 N • 3.3 kg (27%)</strong>
+            </div>
+            <div class="tension-track">
+              <div class="tension-fill" id="hud-tension-fill"></div>
+            </div>
+            <div class="tension-header" style="font-size: 10.5px;">
+              <span>Dual-Line Pull</span>
+              <span id="hud-lr-tension">L 16N / R 16N</span>
+            </div>
+          </div>
+          <div class="trim-chip">
+            <span>Pilot Walk</span>
+            <strong id="hud-pilot-stance">Planted</strong>
+          </div>
+          <div class="trim-chip">
+            <span>Line Set</span>
+            <strong id="hud-length">25m Fixed</strong>
+          </div>
+          <div class="trim-chip">
+            <span>Bridle / AoA</span>
+            <strong id="hud-pitch">24° / 24°</strong>
+          </div>
+          <div class="trim-chip">
+            <span>Wraps</span>
+            <strong id="hud-wraps">0</strong>
+          </div>
+          <div class="trim-chip">
+            <span>Line Health</span>
+            <strong id="hud-line-health">100%</strong>
+          </div>
+          <div class="trim-chip">
+            <span>Kite Cond</span>
+            <strong id="hud-integrity">100%</strong>
+          </div>
+        </div>
+        <div class="controls-hint" id="hud-controls-hint">
+          A or D: Steer &nbsp;•&nbsp; W/S: Walk Fwd/Back &nbsp;•&nbsp; Q/E: Sidestep &nbsp;•&nbsp; Space: Pull/Flare &nbsp;•&nbsp; F + A or D: Axel &nbsp;•&nbsp; 1–5: Quick Tricks &nbsp;•&nbsp; T: Drone &nbsp;•&nbsp; R: Reset
+        </div>
+      </div>
+    </div>
+
+    <!-- Title / Location & Fixed Line Set Setup Overlay -->
+    <div class="overlay-backdrop" id="title-overlay">
+      <div class="journal-panel">
+        <h1 class="game-title">Aero Breeze Flight</h1>
+        <p class="game-subtitle">3D First-Person Dual-Line Stunt Kite Simulator</p>
+
+        <div class="pilot-strip" id="title-pilot-strip">
+          <div class="pilot-strip-info">
+            <span class="pilot-callsign-badge" id="title-pilot-callsign">Pilot: SkyPilot</span>
+            <span class="pilot-strip-meta" id="title-pilot-meta">Best 0 • Max Combo 1.0x • 0 Flights</span>
+          </div>
+          <button class="btn-pilot-switch" id="btn-title-profile" type="button">Pilot Sign-In &amp; Scores</button>
+        </div>
+
+        <div class="setup-section-label">Mode</div>
+        <div class="mode-toggle-row" role="group" aria-label="Game Mode">
+          <button class="mode-pill-btn active" id="btn-mode-regular" type="button">
+            <span class="mode-pill-title">Regular Play</span>
+            <span class="mode-pill-sub">Free Fly • Pick Any Spot</span>
+          </button>
+          <button class="mode-pill-btn" id="btn-mode-progressive" type="button">
+            <span class="mode-pill-title">Progressive Play</span>
+            <span class="mode-pill-sub">3-Stage Wind Tour • Score Goals</span>
+          </button>
+        </div>
+
+        <div class="setup-section-label" id="title-location-label">1. Location / Flying Spot</div>
+        <div class="level-grid" id="title-level-grid"></div>
+        <div class="setup-section-label">2. Line Length (Fixed — No Mid-Flight Spooling)</div>
+        <div class="line-grid" id="title-length-grid"></div>
+        <div class="setup-section-label">3. Line Weight &amp; Breaking Strength</div>
+        <div class="line-grid" id="title-line-grid"></div>
+        <div class="line-advisor-bar" id="title-line-advisor">
+          <span class="line-advisor-badge" id="title-advisor-badge">Optimal Match</span>
+          <span id="title-advisor-text">Choose a line weight matched to your wind speed.</span>
+        </div>
+        <div class="setup-section-label">4. Control Setup (Keyboard, Mouse &amp; PS5 DualSense)</div>
+        <div class="title-scheme-grid" id="title-scheme-grid">
+          <button class="line-card selected" data-scheme="standard" type="button">
+            <div class="line-card-title">Standard Keyboard</div>
+            <div class="line-card-badge">Classic WASD + Q/E</div>
+            <div class="line-card-desc"><strong>A / D</strong> Steer • <strong>W / S</strong> Walk • <strong>Q / E</strong> Sidestep • <strong>Space</strong> Pull • <strong>F</strong> Pop</div>
+          </button>
+          <button class="line-card" data-scheme="symmetric" type="button">
+            <div class="line-card-title">Symmetric Two-Handed</div>
+            <div class="line-card-badge">Both Hands • S/; Steer</div>
+            <div class="line-card-desc"><strong>Steer:</strong> S / ; • <strong>Walk:</strong> W/P, X/., A/' &amp; Arrows • <strong>Tricks:</strong> Q Axel, E Fade, F Turtle</div>
+          </button>
+          <button class="line-card" data-scheme="dualsense" type="button">
+            <div class="line-card-title">PS5 DualSense <span class="gamepad-status-pill" id="title-gamepad-pill">USB / BT</span></div>
+            <div class="line-card-badge">L-Stick Kite • R-Stick Walk</div>
+            <div class="line-card-desc"><strong>L-Stick</strong> Kite Steer/Pitch • <strong>R-Stick</strong> Walk (R3 Sprint) • <strong>✕</strong> Axel • <strong>○</strong> Stall • <strong>□</strong> Fade • <strong>△</strong> Turtle • <strong>L1</strong> Pop • <strong>R1</strong> Drone</div>
+          </button>
+          <button class="line-card" data-scheme="mouse" type="button">
+            <div class="line-card-title">Mouse Flight</div>
+            <div class="line-card-badge">Pointer Path • Click Tricks</div>
+            <div class="line-card-desc"><strong>Mouse</strong> Steer Path • <strong>LMB</strong> Axel • <strong>RMB</strong> Stall • <strong>MMB</strong> Fade • <strong>Wheel</strong> Turtle/Launch • <strong>WASD</strong> Walk</div>
+          </button>
+        </div>
+        <div class="title-actions">
+          <button class="btn-primary" id="btn-start" type="button">Launch Kite</button>
+          <button class="btn-title-secondary" id="btn-title-settings" type="button">Settings / Controls</button>
+        </div>
+        <div class="controls-legend" id="title-controls-legend">
+          <strong>Active Controls (Standard):</strong> <strong>A or D</strong> Steer • <strong>W/S</strong> Walk Fwd/Back • <strong>Space</strong> Pull/Flare • <strong>F + A or D</strong> Axel (or <strong>1–5</strong> Tricks) • <strong>Tab / Esc</strong> Settings
+        </div>
+      </div>
+    </div>
+
+    <!-- Pilot Profile Sign-In & Local Leaderboard Overlay (In-Game Callsign Only — No PII) -->
+    <div class="overlay-backdrop hidden" id="profile-overlay">
+      <div class="journal-panel">
+        <div class="settings-header-bar">
+          <h2 class="game-title" style="font-size: 25px; margin-bottom: 2px;">Pilot Logbook &amp; Leaderboard</h2>
+          <p class="game-subtitle" style="margin-bottom: 4px; font-size: 12.5px;">Sign in with a Pilot Callsign to save high scores, combos, and flight records locally</p>
+          <button class="settings-close-x" id="btn-profile-x" type="button" title="Close" aria-label="Close Pilot Logbook">✕</button>
+        </div>
+
+        <div class="profile-scroll">
+          <div class="setup-section-label" style="margin-top: 2px;">Sign In or Create Pilot Callsign</div>
+          <form class="signin-form" id="pilot-signin-form" autocomplete="off">
+            <input
+              class="callsign-input"
+              id="pilot-callsign-input"
+              type="text"
+              maxlength="18"
+              autocomplete="off"
+              spellcheck="false"
+              placeholder="Enter Callsign (e.g. RidgeHawk)"
+              aria-label="Pilot Callsign"
+            >
+            <button class="btn-primary" id="btn-pilot-signin" type="submit" style="font-size: 15px; padding: 8px 18px;">Sign In</button>
+          </form>
+          <div class="signin-note">In-game callsign only — no email or password required. Saved locally and ready for cloud sync.</div>
+          <div class="signin-error" id="pilot-signin-error" role="alert"></div>
+
+          <div class="setup-section-label">Active Pilot: <span id="profile-active-name">SkyPilot</span></div>
+          <div class="pilot-stats-bar">
+            <div class="pilot-stat-pill">
+              <span>High Score</span>
+              <strong id="profile-stat-best">0</strong>
+            </div>
+            <div class="pilot-stat-pill">
+              <span>Best Combo</span>
+              <strong id="profile-stat-combo">0 (1.0x)</strong>
+            </div>
+            <div class="pilot-stat-pill">
+              <span>Best Air Time</span>
+              <strong id="profile-stat-time">0:00</strong>
+            </div>
+            <div class="pilot-stat-pill">
+              <span>Total Flights</span>
+              <strong id="profile-stat-flights">0</strong>
+            </div>
+          </div>
+
+          <div class="setup-section-label">Local Pilot Leaderboard (Click to Switch Pilot)</div>
+          <div class="leaderboard-list" id="profile-leaderboard-list"></div>
+        </div>
+
+        <div class="settings-footer">
+          <button class="btn-primary" id="btn-profile-close" type="button" style="font-size: 16px; padding: 8px 24px;">Ready to Fly</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Settings & Line Set Overlay -->
+    <div class="overlay-backdrop hidden" id="settings-overlay">
+      <div class="journal-panel" style="padding: 14px 18px;">
+        <div class="settings-header-bar">
+          <h2 class="game-title" style="font-size: 26px; margin-bottom: 2px;">Flight Controls, Location &amp; Rig</h2>
+          <p class="game-subtitle" style="margin-bottom: 4px; font-size: 13px;">Switch control presets, locations, practice wind, and bridle (Tab or Esc to toggle)</p>
+          <button class="settings-close-x" id="btn-settings-x" type="button" title="Close [Esc / Tab]" aria-label="Close Settings">✕</button>
+        </div>
+        <div class="settings-grid">
+          <div class="setting-row">
+            <div class="setting-head">
+              <span>Control Preset <span class="gamepad-status-pill" id="settings-gamepad-pill">No Controller</span></span>
+              <span class="setting-val" id="set-scheme-val">Standard Keyboard</span>
+            </div>
+            <div class="preset-row">
+              <button class="preset-btn active" data-scheme="standard" type="button">Standard Keyboard</button>
+              <button class="preset-btn" data-scheme="symmetric" type="button">Symmetric Two-Handed</button>
+              <button class="preset-btn" data-scheme="dualsense" type="button">PS5 DualSense</button>
+              <button class="preset-btn" data-scheme="mouse" type="button">Mouse Flight</button>
+            </div>
+            <div id="set-scheme-desc"></div>
+          </div>
+
+          <div class="setting-row">
+            <div class="setting-head">
+              <span>Flying Location</span>
+              <span class="setting-val" id="set-level-val">Mountain Pass</span>
+            </div>
+            <div class="preset-row">
+              <button class="preset-btn active" data-level="summit" type="button">1. Summit Practice (Open 180°)</button>
+              <button class="preset-btn" data-level="pass" type="button">2. Mountain Pass (Gusts &amp; Trees)</button>
+              <button class="preset-btn" data-level="beach" type="button">3. Exotic Beach (Coastal)</button>
+            </div>
+          </div>
+
+          <div class="setting-row">
+            <div class="setting-head">
+              <span>Summit Practice Wind Speed (Steady Laminar)</span>
+              <span class="setting-val" id="set-wind-val">12 mph</span>
+            </div>
+            <input class="setting-slider" id="set-wind" type="range" min="5" max="25" step="1" value="12">
+          </div>
+
+          <div class="setting-row">
+            <div class="setting-head">
+              <span>Fixed Line Length (Applies on Relaunch / Reset)</span>
+              <span class="setting-val" id="set-length-val">25m Standard</span>
+            </div>
+            <div class="preset-row">
+              <button class="preset-btn" data-length="short" type="button">15m Short (Agile)</button>
+              <button class="preset-btn active" data-length="standard" type="button">25m Standard (Trick)</button>
+              <button class="preset-btn" data-length="long" type="button">35m Long (Precision)</button>
+            </div>
+          </div>
+
+          <div class="setting-row">
+            <div class="setting-head">
+              <span>Line Weight / Strength</span>
+              <span class="setting-val" id="set-weight-val">Medium 90 lb</span>
+            </div>
+            <div class="preset-row">
+              <button class="preset-btn" data-weight="light" type="button">Light 50 lb</button>
+              <button class="preset-btn active" data-weight="medium" type="button">Medium 90 lb</button>
+              <button class="preset-btn" data-weight="heavy" type="button">Heavy 150 lb</button>
+            </div>
+          </div>
+
+          <div class="setting-row">
+            <div class="setting-head">
+              <span>Steering Sensitivity</span>
+              <span class="setting-val" id="set-sens-val">1.00x</span>
+            </div>
+            <input class="setting-slider" id="set-sens" type="range" min="0.4" max="2.0" step="0.05" value="1.0">
+          </div>
+
+          <div class="setting-row">
+            <div class="setting-head">
+              <span>Input Deadzone</span>
+              <span class="setting-val" id="set-deadzone-val">0.05</span>
+            </div>
+            <input class="setting-slider" id="set-deadzone" type="range" min="0.0" max="0.25" step="0.01" value="0.05">
+          </div>
+
+          <div class="setting-row">
+            <div class="setting-inline">
+              <div>
+                <div class="setting-head">Invert Give / Gain Ground</div>
+                <div class="stat-sub">Swaps forward &amp; backward walk direction</div>
+              </div>
+              <button class="btn-craft" id="set-invert-btn" type="button">Off</button>
+            </div>
+          </div>
+
+          <div class="setting-row">
+            <div class="setting-head">
+              <span>Bridle Pitch Preset &amp; Fine-Tune</span>
+              <span class="setting-val" id="set-bridle-val">24°</span>
+            </div>
+            <div class="preset-row">
+              <button class="preset-btn" data-bridle="16" type="button">Speed Dive (16°)</button>
+              <button class="preset-btn active" data-bridle="24" type="button">Balanced (24°)</button>
+              <button class="preset-btn" data-bridle="31" type="button">Light Lift (31°)</button>
+            </div>
+            <input class="setting-slider" id="set-bridle" type="range" min="10" max="44" step="1" value="24">
+          </div>
+        </div>
+        <div class="settings-footer">
+          <button class="btn-craft" id="btn-settings-reset" type="button">Reset Defaults</button>
+          <button class="btn-primary" id="btn-settings-close" type="button" style="font-size: 16px; padding: 8px 22px;">Done</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Game Over / Stage Complete / Stage Failed / Drone Recovery Overlay -->
+    <div class="overlay-backdrop hidden" id="gameover-overlay">
+      <div class="journal-panel">
+        <div class="stage-result-badge" id="gameover-stage-badge">Stage Complete</div>
+        <h1 class="game-title" id="gameover-title">Line Snapped!</h1>
+        <p class="game-subtitle" id="gameover-reason">Mountain gust exceeded line strength.</p>
+        <div class="new-best-pill" id="gameover-new-best">New Personal Best!</div>
+        <div class="stage-hint-box" id="gameover-hint-box"></div>
+        <div class="summary-stats">
+          <div class="summary-cell">
+            <span id="summary-score-label">Flight Score (<em id="summary-pilot-name" style="font-style: normal; font-weight: bold;">SkyPilot</em>)</span>
+            <strong id="summary-score">0</strong>
+          </div>
+          <div class="summary-cell">
+            <span id="summary-best-label">Personal Best</span>
+            <strong id="summary-best">0</strong>
+          </div>
+          <div class="summary-cell">
+            <span>Air Time &amp; Best Combo</span>
+            <strong id="summary-time">0:00 • 0x</strong>
+          </div>
+          <div class="summary-cell">
+            <span>Gates, Tricks &amp; Landings</span>
+            <strong id="summary-feats">0 Gates • 0 Tricks</strong>
+          </div>
+        </div>
+        <div class="settings-footer" style="margin: 8px 0 10px;">
+          <button class="btn-next-stage" id="btn-next-stage" type="button" style="display: none;">Next Stage →</button>
+          <button class="btn-drone-lg" id="btn-drone-gameover" type="button">Deploy Rescue Drone [T]</button>
+          <button class="btn-primary" id="btn-relaunch" type="button">Relaunch Fresh Kite</button>
+          <button class="btn-title-secondary" id="btn-gameover-setup" type="button">Back to Setup</button>
+          <button class="btn-title-secondary" id="btn-gameover-profile" type="button">Leaderboard</button>
+        </div>
+        <div class="setup-section-label" id="gameover-swap-label">Or Swap Fixed Line Set Before Relaunch</div>
+        <div class="line-grid" id="gameover-length-grid"></div>
+        <div class="line-grid" id="gameover-line-grid"></div>
+        <div class="line-advisor-bar" id="gameover-line-advisor">
+          <span class="line-advisor-badge" id="gameover-advisor-badge">Optimal Match</span>
+          <span id="gameover-advisor-text">Match your line weight to the wind conditions.</span>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script type="module" src="dist/bundle.js"></script>
+</body>
+</html>
