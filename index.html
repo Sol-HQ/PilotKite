@@ -1059,16 +1059,64 @@
       text-align: left;
     }
 
-    .signin-form {
+    .auth-mode-row {
       display: flex;
       gap: 8px;
-      flex-wrap: wrap;
+      margin: 4px 0 8px;
+    }
+
+    .auth-mode-btn {
+      font-family: 'VarelaUI', sans-serif;
+      font-size: 13px;
+      padding: 6px 12px;
+      border-radius: 999px;
+      border: 1.5px solid rgba(77, 60, 45, 0.28);
+      background: rgba(255, 253, 248, 0.7);
+      color: #4d3c2d;
+      cursor: pointer;
+    }
+
+    .auth-mode-btn.active {
+      background: #178691;
+      border-color: #178691;
+      color: #fffaf2;
+    }
+
+    .auth-hidden {
+      display: none !important;
+    }
+
+    .session-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      margin: 6px 0 10px;
+      padding: 8px 10px;
+      border-radius: 10px;
+      border: 1.5px solid rgba(23, 134, 145, 0.35);
+      background: rgba(233, 249, 250, 0.92);
+    }
+
+    .session-bar span {
+      font-family: 'SpectralDisplay', serif;
+      font-size: 16px;
+      color: #241d17;
+    }
+
+    .signin-form {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
       margin: 6px 0 4px;
     }
 
+    .signin-form .btn-primary {
+      align-self: flex-start;
+    }
+
     .callsign-input {
-      flex: 1;
-      min-width: 180px;
+      width: 100%;
       font-family: 'VarelaUI', sans-serif;
       font-size: 14px;
       padding: 8px 12px;
@@ -1827,32 +1875,65 @@
       </div>
     </div>
 
-    <!-- Pilot Profile Sign-In & Local Leaderboard Overlay (In-Game Callsign Only — No PII) -->
+    <!-- Pilot account and shared leaderboard -->
     <div class="overlay-backdrop hidden" id="profile-overlay">
       <div class="journal-panel">
         <div class="settings-header-bar">
           <h2 class="game-title" style="font-size: 25px; margin-bottom: 2px;">Pilot Logbook &amp; Leaderboard</h2>
-          <p class="game-subtitle" style="margin-bottom: 4px; font-size: 12.5px;">Sign in with a Pilot Callsign to save high scores, combos, and flight records locally</p>
+          <p class="game-subtitle" style="margin-bottom: 4px; font-size: 12.5px;">Create a password so only you can sign in with your callsign. Scores stay on the shared leaderboard.</p>
           <button class="settings-close-x" id="btn-profile-x" type="button" title="Close" aria-label="Close Pilot Logbook">✕</button>
         </div>
 
         <div class="profile-scroll">
-          <div class="setup-section-label" style="margin-top: 2px;">Sign In or Create Pilot Callsign</div>
-          <form class="signin-form" id="pilot-signin-form" autocomplete="off">
-            <input
-              class="callsign-input"
-              id="pilot-callsign-input"
-              type="text"
-              maxlength="18"
-              autocomplete="off"
-              spellcheck="false"
-              placeholder="Enter Callsign (e.g. RidgeHawk)"
-              aria-label="Pilot Callsign"
-            >
-            <button class="btn-primary" id="btn-pilot-signin" type="submit" style="font-size: 15px; padding: 8px 18px;">Sign In</button>
-          </form>
-          <div class="signin-note">In-game callsign only — no email or password required. Saved locally and ready for cloud sync.</div>
-          <div class="signin-error" id="pilot-signin-error" role="alert"></div>
+          <div id="pilot-auth-signed-out">
+            <div class="setup-section-label" style="margin-top: 2px;">Pilot account</div>
+            <div class="auth-mode-row">
+              <button class="auth-mode-btn active" id="btn-auth-mode-signin" type="button">Sign in</button>
+              <button class="auth-mode-btn" id="btn-auth-mode-create" type="button">Create account</button>
+            </div>
+            <form class="signin-form" id="pilot-signin-form" autocomplete="off">
+              <input
+                class="callsign-input"
+                id="pilot-callsign-input"
+                type="text"
+                maxlength="18"
+                autocomplete="username"
+                spellcheck="false"
+                placeholder="Callsign (e.g. RidgeHawk)"
+                aria-label="Pilot Callsign"
+              >
+              <input
+                class="callsign-input"
+                id="pilot-password-input"
+                type="password"
+                maxlength="72"
+                autocomplete="current-password"
+                placeholder="Password"
+                aria-label="Password"
+              >
+              <div id="pilot-confirm-wrap" class="auth-hidden">
+                <input
+                  class="callsign-input"
+                  id="pilot-password-confirm"
+                  type="password"
+                  maxlength="72"
+                  autocomplete="new-password"
+                  placeholder="Confirm password"
+                  aria-label="Confirm password"
+                >
+              </div>
+              <button class="btn-primary" id="btn-pilot-signin" type="submit" style="font-size: 15px; padding: 8px 18px;">Sign in</button>
+            </form>
+            <div class="signin-note" id="pilot-signin-note">Sign in with the password you created for this callsign. Scores save to the shared leaderboard while you are signed in.</div>
+            <div class="signin-error" id="pilot-signin-error" role="alert"></div>
+          </div>
+
+          <div id="pilot-auth-signed-in" class="auth-hidden">
+            <div class="session-bar">
+              <span>Signed in as <strong id="pilot-session-name">SkyPilot</strong></span>
+              <button class="auth-mode-btn" id="btn-pilot-signout" type="button">Sign out</button>
+            </div>
+          </div>
 
           <div class="setup-section-label">Active Pilot: <span id="profile-active-name">SkyPilot</span></div>
           <div class="pilot-stats-bar">
@@ -1874,7 +1955,7 @@
             </div>
           </div>
 
-          <div class="setup-section-label">Local Pilot Leaderboard (Click to Switch Pilot)</div>
+          <div class="setup-section-label">Pilot Leaderboard</div>
           <div class="leaderboard-list" id="profile-leaderboard-list"></div>
         </div>
 

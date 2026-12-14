@@ -1,14 +1,22 @@
 /**
- * Modular Pilot Profile & Score Persistence Service.
+ * Pilot profiles and the shared leaderboard.
  *
- * Stores non-PII in-game Pilot Callsigns, personal bests, combo records,
- * flight stats, and a local leaderboard.
- *
- * Architecture note for Supabase migration:
- *   Implement the `ProfileStoreBackend` interface (e.g. `SupabaseProfileBackend`)
- *   and pass it to `new ProfileService(backend)` to seamlessly swap local storage
- *   for a remote Supabase Postgres table without touching game or UI code.
+ * A callsign is only protected once the player creates a password. Until then,
+ * scores stay on this device. Signed-in scores are published to the shared board,
+ * and a lower score cannot replace a higher one.
  */
+
+import {
+  clearSavedToken,
+  createPilotAccount,
+  fetchLeaderboard,
+  readSavedToken,
+  restorePilotSession,
+  signInPilot,
+  signOutPilot,
+  submitPilotScore,
+  type PilotSession,
+} from './pilotAuth';
 
 export interface PilotStats {
   highScore: number;
@@ -220,10 +228,29 @@ export class LocalProfileBackend implements ProfileStoreBackend {
   }
 }
 
+const LOCAL_GUEST_ID = 'local-guest';
+
+export interface AccountResult {
+  ok: true;
+  pilot: PilotProfile;
+  created: boolean;
+}
+
+export interface AccountFailure {
+  ok: false;
+  message: string;
+}
+
 export class ProfileService {
   private backend: ProfileStoreBackend;
   private data: ProfileStoreData = { schemaVersion: 1, activePilotId: null, profiles: [] };
   private initialized = false;
+  private sessionToken: string | null = null;
+  private remoteBoard: LeaderboardEntry[] = [];
+  private boardOffline = false;
+  private authNotice = '';
+  private pushTimer = 0;
+  private pushChain: Promise<void> = Promise.resolve();
 
   constructor(backend: ProfileStoreBackend = new LocalProfileBackend()) {
     this.backend = backend;
@@ -233,19 +260,44 @@ export class ProfileService {
     this.data = await this.backend.load();
     this.initialized = true;
 
-    // Ensure at least one default pilot exists so players can launch immediately
     if (this.data.profiles.length === 0) {
-      const guest = this.createProfileInternal('SkyPilot');
+      const guest = this.ensureLocalGuest();
       if (legacyBestScore > 0) guest.stats.highScore = Math.floor(legacyBestScore);
       if (legacyBestTimeSec > 0) guest.stats.bestFlightTimeSec = legacyBestTimeSec;
       this.data.activePilotId = guest.id;
-      await this.persist();
     } else if (!this.data.activePilotId) {
       this.data.activePilotId = this.data.profiles[0].id;
-      await this.persist();
     }
 
+    const savedToken = readSavedToken();
+    if (savedToken) {
+      const restored = await restorePilotSession(savedToken);
+      if (restored.ok) {
+        this.sessionToken = restored.data.token;
+        this.adoptSession(restored.data, 'replace');
+      } else {
+        clearSavedToken();
+        this.sessionToken = null;
+      }
+    }
+
+    await this.persist();
+    await this.refreshLeaderboard();
     return this.getActivePilot();
+  }
+
+  public isSignedIn(): boolean {
+    return this.sessionToken !== null;
+  }
+
+  public consumeAuthNotice(): string {
+    const notice = this.authNotice;
+    this.authNotice = '';
+    return notice;
+  }
+
+  public isLeaderboardOffline(): boolean {
+    return this.boardOffline && this.remoteBoard.length === 0;
   }
 
   public getStoreSnapshot(): ProfileStoreData {
@@ -268,51 +320,104 @@ export class ProfileService {
     return [...this.data.profiles];
   }
 
-  public getLeaderboard(limit = 10): LeaderboardEntry[] {
-    const activeId = this.data.activePilotId;
-    return [...this.data.profiles]
-      .sort((a, b) => {
-        if (b.stats.highScore !== a.stats.highScore) return b.stats.highScore - a.stats.highScore;
-        if (b.stats.bestCombo !== a.stats.bestCombo) return b.stats.bestCombo - a.stats.bestCombo;
-        return b.stats.bestFlightTimeSec - a.stats.bestFlightTimeSec;
-      })
-      .slice(0, limit)
-      .map((p, idx) => ({
-        rank: idx + 1,
-        id: p.id,
-        callsign: p.callsign,
-        highScore: p.stats.highScore,
-        bestCombo: p.stats.bestCombo,
-        bestComboMultiplier: p.stats.bestComboMultiplier,
-        bestFlightTimeSec: p.stats.bestFlightTimeSec,
-        totalFlights: p.stats.totalFlights,
-        totalTricks: p.stats.totalTricks,
-        isCurrent: p.id === activeId,
-      }));
+  public getLeaderboard(limit = 12): LeaderboardEntry[] {
+    const activeId = this.sessionToken ? this.data.activePilotId : null;
+    return this.remoteBoard.slice(0, limit).map((entry, idx) => ({
+      ...entry,
+      rank: idx + 1,
+      isCurrent: entry.id === activeId,
+    }));
   }
 
-  /**
-   * Signs in as an existing callsign (case-insensitive) or creates a new Pilot Profile.
-   * Strictly non-PII (callsign/nickname only).
-   */
-  public async signInOrCreate(rawCallsign: string): Promise<{ pilot: PilotProfile; created: boolean } | null> {
-    const clean = sanitizeCallsign(rawCallsign);
-    if (clean.length < 2) return null;
-
-    const existing = this.data.profiles.find(
-      (p) => p.callsign.toLowerCase() === clean.toLowerCase()
-    );
-    if (existing) {
-      this.data.activePilotId = existing.id;
-      existing.stats.lastPlayedAt = new Date().toISOString();
-      await this.persist();
-      return { pilot: existing, created: false };
+  public async refreshLeaderboard(): Promise<void> {
+    const rows = await fetchLeaderboard(12);
+    if (!rows) {
+      this.boardOffline = this.remoteBoard.length === 0;
+      return;
     }
+    this.boardOffline = false;
+    const activeId = this.sessionToken ? this.data.activePilotId : null;
+    this.remoteBoard = rows.map((row, idx) => ({
+      rank: idx + 1,
+      id: row.accountId,
+      callsign: row.callsign,
+      highScore: row.highScore,
+      bestCombo: row.bestCombo,
+      bestComboMultiplier: row.bestComboMultiplier,
+      bestFlightTimeSec: row.bestFlightTimeSec,
+      totalFlights: row.totalFlights,
+      totalTricks: row.totalTricks,
+      isCurrent: row.accountId === activeId,
+    }));
+    if (this.sessionToken && activeId) {
+      const mine = this.remoteBoard.find((entry) => entry.id === activeId);
+      const pilot = this.data.profiles.find((profile) => profile.id === activeId);
+      if (mine && pilot) {
+        this.mergeStats(pilot.stats, {
+          highScore: mine.highScore,
+          bestCombo: mine.bestCombo,
+          bestComboMultiplier: mine.bestComboMultiplier,
+          bestFlightTimeSec: mine.bestFlightTimeSec,
+          totalFlights: mine.totalFlights,
+          totalTricks: mine.totalTricks,
+          totalGates: pilot.stats.totalGates,
+          totalLandings: pilot.stats.totalLandings,
+          totalCrashes: pilot.stats.totalCrashes,
+          lastPlayedAt: pilot.stats.lastPlayedAt,
+        });
+      }
+    }
+  }
 
-    const created = this.createProfileInternal(clean);
-    this.data.activePilotId = created.id;
+  public async createAccount(rawCallsign: string, password: string): Promise<AccountResult | AccountFailure> {
+    const clean = sanitizeCallsign(rawCallsign);
+    if (clean.length < 2) return { ok: false, message: 'Callsign must be at least 2 characters.' };
+    if (password.length < 8 || password.length > 72) {
+      return { ok: false, message: 'Password must be 8 to 72 characters.' };
+    }
+    const guestStats = this.sessionToken ? null : { ...this.getActivePilot().stats };
+    const created = await createPilotAccount(clean, password);
+    if (!created.ok) return created;
+    this.sessionToken = created.data.token;
+    this.adoptSession(created.data, 'replace');
+    if (guestStats && this.statsWorthPublishing(guestStats)) {
+      const pilot = this.getActivePilot();
+      this.mergeStats(pilot.stats, guestStats);
+      await this.pushNow();
+    }
     await this.persist();
-    return { pilot: created, created: true };
+    await this.refreshLeaderboard();
+    return { ok: true, pilot: this.getActivePilot(), created: true };
+  }
+
+  public async signInAccount(rawCallsign: string, password: string): Promise<AccountResult | AccountFailure> {
+    const clean = sanitizeCallsign(rawCallsign);
+    if (clean.length < 2) return { ok: false, message: 'Callsign must be at least 2 characters.' };
+    if (!password) return { ok: false, message: 'Wrong callsign or password.' };
+    const signedIn = await signInPilot(clean, password);
+    if (!signedIn.ok) return signedIn;
+    this.sessionToken = signedIn.data.token;
+    this.adoptSession(signedIn.data, 'replace');
+    await this.persist();
+    await this.refreshLeaderboard();
+    return { ok: true, pilot: this.getActivePilot(), created: false };
+  }
+
+  public async signOutAccount(): Promise<void> {
+    const token = this.sessionToken;
+    this.sessionToken = null;
+    if (this.pushTimer) {
+      window.clearTimeout(this.pushTimer);
+      this.pushTimer = 0;
+    }
+    if (token) await signOutPilot(token);
+    else clearSavedToken();
+    const guest = this.ensureLocalGuest();
+    guest.callsign = 'SkyPilot';
+    guest.stats = createDefaultStats();
+    this.data.activePilotId = guest.id;
+    await this.persist();
+    await this.refreshLeaderboard();
   }
 
   public async selectPilot(pilotId: string): Promise<PilotProfile | null> {
@@ -366,6 +471,10 @@ export class ProfileService {
     if (this.initialized) {
       await this.persist();
     }
+    if (this.sessionToken) {
+      if (isNewBest) this.enqueuePush(true);
+      else this.enqueuePush(false);
+    }
     return isNewBest;
   }
 
@@ -402,7 +511,115 @@ export class ProfileService {
     if (this.initialized) {
       await this.persist();
     }
+    if (this.sessionToken) this.enqueuePush(true);
     return { pilot, isNewBest };
+  }
+
+  private ensureLocalGuest(): PilotProfile {
+    const existing = this.data.profiles.find((profile) => profile.id === LOCAL_GUEST_ID);
+    if (existing) return existing;
+    const now = new Date().toISOString();
+    const guest: PilotProfile = {
+      id: LOCAL_GUEST_ID,
+      callsign: 'SkyPilot',
+      createdAt: now,
+      stats: createDefaultStats(),
+    };
+    this.data.profiles.push(guest);
+    return guest;
+  }
+
+  private adoptSession(session: PilotSession, mode: 'replace'): void {
+    let pilot = this.data.profiles.find((profile) => profile.id === session.accountId);
+    if (!pilot) {
+      pilot = {
+        id: session.accountId,
+        callsign: session.callsign,
+        createdAt: new Date().toISOString(),
+        stats: createDefaultStats(),
+      };
+      this.data.profiles.push(pilot);
+    }
+    pilot.callsign = session.callsign;
+    if (mode === 'replace') {
+      pilot.stats = this.statsFromSession(session);
+    }
+    this.data.activePilotId = pilot.id;
+  }
+
+  private statsFromSession(session: PilotSession): PilotStats {
+    return {
+      highScore: Math.max(0, Math.floor(session.highScore)),
+      bestCombo: Math.max(0, Math.floor(session.bestCombo)),
+      bestComboMultiplier: Math.min(3, Math.max(1, Math.round(session.bestComboMultiplier * 10) / 10)),
+      bestFlightTimeSec: Math.max(0, session.bestFlightTimeSec),
+      totalFlights: Math.max(0, Math.floor(session.totalFlights)),
+      totalTricks: Math.max(0, Math.floor(session.totalTricks)),
+      totalGates: Math.max(0, Math.floor(session.totalGates)),
+      totalLandings: Math.max(0, Math.floor(session.totalLandings)),
+      totalCrashes: Math.max(0, Math.floor(session.totalCrashes)),
+      lastPlayedAt: new Date().toISOString(),
+    };
+  }
+
+  private mergeStats(target: PilotStats, incoming: PilotStats): void {
+    target.highScore = Math.max(target.highScore, incoming.highScore);
+    if (incoming.bestCombo > target.bestCombo) target.bestCombo = incoming.bestCombo;
+    if (incoming.bestComboMultiplier > target.bestComboMultiplier) {
+      target.bestComboMultiplier = incoming.bestComboMultiplier;
+    }
+    if (incoming.bestFlightTimeSec > target.bestFlightTimeSec) {
+      target.bestFlightTimeSec = incoming.bestFlightTimeSec;
+    }
+    target.totalFlights = Math.max(target.totalFlights, incoming.totalFlights);
+    target.totalTricks = Math.max(target.totalTricks, incoming.totalTricks);
+    target.totalGates = Math.max(target.totalGates, incoming.totalGates);
+    target.totalLandings = Math.max(target.totalLandings, incoming.totalLandings);
+    target.totalCrashes = Math.max(target.totalCrashes, incoming.totalCrashes);
+    target.lastPlayedAt = new Date().toISOString();
+  }
+
+  private statsWorthPublishing(stats: PilotStats): boolean {
+    return (
+      stats.highScore > 0 ||
+      stats.bestCombo > 0 ||
+      stats.bestFlightTimeSec > 0 ||
+      stats.totalFlights > 0
+    );
+  }
+
+  private enqueuePush(immediate: boolean): void {
+    if (!this.sessionToken) return;
+    if (this.pushTimer) {
+      window.clearTimeout(this.pushTimer);
+      this.pushTimer = 0;
+    }
+    if (immediate) {
+      this.pushChain = this.pushChain.then(() => this.pushNow()).catch(() => undefined);
+      return;
+    }
+    this.pushTimer = window.setTimeout(() => {
+      this.pushTimer = 0;
+      this.pushChain = this.pushChain.then(() => this.pushNow()).catch(() => undefined);
+    }, 800);
+  }
+
+  private async pushNow(): Promise<void> {
+    const token = this.sessionToken;
+    if (!token) return;
+    const pilot = this.getActivePilot();
+    if (pilot.id === LOCAL_GUEST_ID) return;
+    const result = await submitPilotScore(token, pilot.stats);
+    if (!result.ok) {
+      if (/sign in again/i.test(result.message)) {
+        this.sessionToken = null;
+        clearSavedToken();
+        this.authNotice = 'Sign in again to save your score.';
+      }
+      return;
+    }
+    const current = this.data.profiles.find((profile) => profile.id === result.data.accountId);
+    if (current) this.mergeStats(current.stats, this.statsFromSession(result.data));
   }
 
   private createProfileInternal(callsign: string): PilotProfile {

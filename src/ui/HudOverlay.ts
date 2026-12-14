@@ -31,9 +31,9 @@ export interface HudCallbacks {
   onSettingsChange: (settings: ControlSettings) => void;
   onSettingsOpenChange: (open: boolean) => void;
   onProfileOpenChange: (open: boolean) => void;
-  onSignInPilot: (callsign: string) => void;
-  onSelectPilot: (pilotId: string) => void;
-  onDeletePilot: (pilotId: string) => void;
+  onSignInPilot: (callsign: string, password: string) => void;
+  onCreatePilot: (callsign: string, password: string) => void;
+  onSignOutPilot: () => void;
 }
 
 export class HudOverlay {
@@ -102,9 +102,22 @@ export class HudOverlay {
   private btnGameoverProfile = document.getElementById('btn-gameover-profile') as HTMLButtonElement;
   private btnProfileClose = document.getElementById('btn-profile-close') as HTMLButtonElement;
   private btnProfileX = document.getElementById('btn-profile-x') as HTMLButtonElement;
+  private pilotAuthSignedOut = document.getElementById('pilot-auth-signed-out') as HTMLElement;
+  private pilotAuthSignedIn = document.getElementById('pilot-auth-signed-in') as HTMLElement;
+  private pilotSessionName = document.getElementById('pilot-session-name') as HTMLElement;
+  private btnAuthModeSignIn = document.getElementById('btn-auth-mode-signin') as HTMLButtonElement;
+  private btnAuthModeCreate = document.getElementById('btn-auth-mode-create') as HTMLButtonElement;
   private pilotSigninForm = document.getElementById('pilot-signin-form') as HTMLFormElement;
   private pilotCallsignInput = document.getElementById('pilot-callsign-input') as HTMLInputElement;
+  private pilotPasswordInput = document.getElementById('pilot-password-input') as HTMLInputElement;
+  private pilotPasswordConfirm = document.getElementById('pilot-password-confirm') as HTMLInputElement;
+  private pilotConfirmWrap = document.getElementById('pilot-confirm-wrap') as HTMLElement;
+  private btnPilotSignIn = document.getElementById('btn-pilot-signin') as HTMLButtonElement;
+  private btnPilotSignOut = document.getElementById('btn-pilot-signout') as HTMLButtonElement;
+  private pilotSigninNote = document.getElementById('pilot-signin-note') as HTMLElement;
   private pilotSigninError = document.getElementById('pilot-signin-error') as HTMLElement;
+  private authMode: 'signin' | 'create' = 'signin';
+  private authPending = false;
   private titlePilotCallsign = document.getElementById('title-pilot-callsign') as HTMLElement;
   private titlePilotMeta = document.getElementById('title-pilot-meta') as HTMLElement;
   private profileActiveName = document.getElementById('profile-active-name') as HTMLElement;
@@ -240,17 +253,44 @@ export class HudOverlay {
         this.setProfileOpen(false);
       }
     });
+    this.btnAuthModeSignIn.addEventListener('click', () => this.setAuthMode('signin'));
+    this.btnAuthModeCreate.addEventListener('click', () => this.setAuthMode('create'));
+    this.btnPilotSignOut.addEventListener('click', () => {
+      this.pilotSigninError.textContent = '';
+      this.callbacks.onSignOutPilot();
+    });
     this.pilotSigninForm.addEventListener('submit', (e) => {
       e.preventDefault();
-      const val = this.pilotCallsignInput.value.trim();
-      if (val.length < 2) {
-        this.pilotSigninError.textContent = 'Please enter at least 2 characters for your Pilot Callsign.';
+      if (this.authPending) return;
+      const callsign = this.pilotCallsignInput.value.trim();
+      const password = this.pilotPasswordInput.value;
+      if (callsign.length < 2) {
+        this.pilotSigninError.textContent = 'Callsign must be at least 2 characters.';
+        return;
+      }
+      if (this.authMode === 'create') {
+        if (password.length < 8) {
+          this.pilotSigninError.textContent = 'Password must be at least 8 characters.';
+          return;
+        }
+        if (password !== this.pilotPasswordConfirm.value) {
+          this.pilotSigninError.textContent = 'Those passwords do not match.';
+          return;
+        }
+        this.pilotSigninError.textContent = '';
+        this.setAuthPending(true);
+        this.callbacks.onCreatePilot(callsign, password);
+        return;
+      }
+      if (!password) {
+        this.pilotSigninError.textContent = 'Enter the password for this callsign.';
         return;
       }
       this.pilotSigninError.textContent = '';
-      this.callbacks.onSignInPilot(val);
-      this.pilotCallsignInput.value = '';
+      this.setAuthPending(true);
+      this.callbacks.onSignInPilot(callsign, password);
     });
+    this.setAuthMode('signin');
 
     this.btnNextStage.addEventListener('click', () => this.callbacks.onNextStage());
     this.btnGameoverSetup.addEventListener('click', () => {
@@ -446,19 +486,62 @@ export class HudOverlay {
     this.profileOpen = open;
     this.profileOverlay.classList.toggle('hidden', !open);
     this.pilotSigninError.textContent = '';
-    if (open) {
+    if (open && this.pilotAuthSignedIn.classList.contains('auth-hidden')) {
       setTimeout(() => this.pilotCallsignInput.focus(), 40);
-    } else {
+    } else if (!open) {
       this.pilotCallsignInput.blur();
+      this.pilotPasswordInput.blur();
     }
     this.callbacks.onProfileOpenChange(open);
+  }
+
+  public setAuthMode(mode: 'signin' | 'create'): void {
+    this.authMode = mode;
+    const creating = mode === 'create';
+    this.btnAuthModeSignIn.classList.toggle('active', !creating);
+    this.btnAuthModeCreate.classList.toggle('active', creating);
+    this.pilotConfirmWrap.classList.toggle('auth-hidden', !creating);
+    this.pilotPasswordInput.autocomplete = creating ? 'new-password' : 'current-password';
+    this.btnPilotSignIn.textContent = creating ? 'Create account' : 'Sign in';
+    this.pilotSigninNote.textContent = creating
+      ? 'A password locks this callsign. Nobody else can sign in with it, and your scores are saved to the shared leaderboard.'
+      : 'Sign in with the password you created for this callsign. Scores save to the shared leaderboard while you are signed in.';
+    this.pilotSigninError.textContent = '';
+  }
+
+  public setAuthPending(pending: boolean): void {
+    this.authPending = pending;
+    this.btnPilotSignIn.disabled = pending;
+    this.btnPilotSignIn.textContent = pending
+      ? 'Please wait...'
+      : this.authMode === 'create'
+        ? 'Create account'
+        : 'Sign in';
+  }
+
+  public setAuthError(message: string): void {
+    this.setAuthPending(false);
+    this.pilotSigninError.textContent = message;
+  }
+
+  public setSignedIn(signedIn: boolean, callsign = ''): void {
+    this.setAuthPending(false);
+    this.pilotAuthSignedOut.classList.toggle('auth-hidden', signedIn);
+    this.pilotAuthSignedIn.classList.toggle('auth-hidden', !signedIn);
+    this.pilotSessionName.textContent = callsign;
+    if (signedIn) {
+      this.pilotCallsignInput.value = '';
+      this.pilotPasswordInput.value = '';
+      this.pilotPasswordConfirm.value = '';
+      this.pilotSigninError.textContent = '';
+    }
   }
 
   public setNewBestFlag(isNewBest: boolean): void {
     this.lastRunWasNewBest = isNewBest;
   }
 
-  public syncPilotProfile(pilot: PilotProfile, leaderboard: LeaderboardEntry[]): void {
+  public syncPilotProfile(pilot: PilotProfile, leaderboard: LeaderboardEntry[], leaderboardOffline = false): void {
     this.activePilotCallsign = pilot.callsign;
     this.titlePilotCallsign.textContent = `Pilot: ${pilot.callsign}`;
     this.titlePilotMeta.textContent = `Best ${pilot.stats.highScore} • Max Combo ${pilot.stats.bestCombo} (${pilot.stats.bestComboMultiplier.toFixed(1)}x) • ${pilot.stats.totalFlights} Flights`;
@@ -472,6 +555,15 @@ export class HudOverlay {
     this.profileStatFlights.textContent = String(pilot.stats.totalFlights);
 
     this.profileLeaderboardList.innerHTML = '';
+    if (leaderboard.length === 0) {
+      const empty = document.createElement('div');
+      empty.className = 'signin-note';
+      empty.textContent = leaderboardOffline
+        ? 'The leaderboard could not be loaded. Check your connection and open this logbook again.'
+        : 'No scores yet. Create an account and fly to claim the first spot.';
+      this.profileLeaderboardList.appendChild(empty);
+      return;
+    }
     for (const entry of leaderboard) {
       const row = document.createElement('div');
       row.className = `lb-row${entry.isCurrent ? ' active-pilot' : ''}`;
@@ -512,25 +604,6 @@ export class HudOverlay {
       scoreEl.className = 'lb-score';
       scoreEl.textContent = String(entry.highScore);
       right.appendChild(scoreEl);
-
-      if (!entry.isCurrent) {
-        const selBtn = document.createElement('button');
-        selBtn.type = 'button';
-        selBtn.className = 'btn-lb-select';
-        selBtn.textContent = 'Select';
-        selBtn.addEventListener('click', () => this.callbacks.onSelectPilot(entry.id));
-        right.appendChild(selBtn);
-      }
-
-      if (leaderboard.length > 1) {
-        const delBtn = document.createElement('button');
-        delBtn.type = 'button';
-        delBtn.className = 'btn-lb-del';
-        delBtn.title = `Remove ${entry.callsign}`;
-        delBtn.textContent = '✕';
-        delBtn.addEventListener('click', () => this.callbacks.onDeletePilot(entry.id));
-        right.appendChild(delBtn);
-      }
 
       row.appendChild(left);
       row.appendChild(right);

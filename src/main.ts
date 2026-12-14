@@ -52,7 +52,13 @@ async function bootstrap(): Promise<void> {
     const active = profileService.getActivePilot();
     sim.bestScore = active.stats.highScore;
     sim.bestTimeSec = active.stats.bestFlightTimeSec;
-    hud?.syncPilotProfile(active, profileService.getLeaderboard(12));
+    const notice = profileService.consumeAuthNotice();
+    if (notice) {
+      hud?.setSignedIn(false);
+      hud?.setAuthError(notice);
+      hud?.showToast(notice, 'info');
+    }
+    hud?.syncPilotProfile(active, profileService.getLeaderboard(12), profileService.isLeaderboardOffline());
   };
 
   const sim = new KiteSimulation({
@@ -326,32 +332,39 @@ async function bootstrap(): Promise<void> {
           updateTouchGamepad(!paused, needsDrone, sim.settings.controlScheme);
         }
       },
-      onSignInPilot: (callsign: string) => {
+      onSignInPilot: (callsign: string, password: string) => {
         audio.unlock();
         audio.playClick();
-        void profileService.signInOrCreate(callsign).then((res) => {
-          if (!res) return;
+        void profileService.signInAccount(callsign, password).then((res) => {
+          if (!res.ok) {
+            hud.setAuthError(res.message);
+            return;
+          }
+          hud.setSignedIn(true, res.pilot.callsign);
           refreshProfileUi();
-          hud.showToast(
-            res.created ? `Welcome, Pilot ${res.pilot.callsign}!` : `Signed in as ${res.pilot.callsign}`,
-            'info'
-          );
+          hud.showToast(`Signed in as ${res.pilot.callsign}`, 'info');
         });
       },
-      onSelectPilot: (pilotId: string) => {
+      onCreatePilot: (callsign: string, password: string) => {
         audio.unlock();
         audio.playClick();
-        void profileService.selectPilot(pilotId).then((pilot) => {
-          if (!pilot) return;
+        void profileService.createAccount(callsign, password).then((res) => {
+          if (!res.ok) {
+            hud.setAuthError(res.message);
+            return;
+          }
+          hud.setSignedIn(true, res.pilot.callsign);
           refreshProfileUi();
-          hud.showToast(`Switched pilot to ${pilot.callsign}`, 'info');
+          hud.showToast(`Welcome, Pilot ${res.pilot.callsign}!`, 'info');
         });
       },
-      onDeletePilot: (pilotId: string) => {
+      onSignOutPilot: () => {
         audio.unlock();
         audio.playClick();
-        void profileService.deletePilot(pilotId).then(() => {
+        void profileService.signOutAccount().then(() => {
+          hud.setSignedIn(false);
           refreshProfileUi();
+          hud.showToast('Signed out. Sign in again to save scores to the leaderboard.', 'info');
         });
       },
     },
@@ -361,6 +374,10 @@ async function bootstrap(): Promise<void> {
     sim.progressiveTourCompleted
   );
   refreshProfileUi();
+  hud.setSignedIn(profileService.isSignedIn(), profileService.getActivePilot().callsign);
+  window.setInterval(() => {
+    void profileService.refreshLeaderboard().then(() => refreshProfileUi());
+  }, 8000);
   hud.update(sim.getTelemetry(), 0);
 
   void world.loadModels();
