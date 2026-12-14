@@ -42,7 +42,7 @@ var require_howler = __commonJS({
          * @return {Howler}
          */
         init: function() {
-          var self = this || Howler3;
+          var self = this || Howler4;
           self._counter = 1e3;
           self._html5AudioPool = [];
           self.html5PoolSize = 10;
@@ -67,7 +67,7 @@ var require_howler = __commonJS({
          * @return {Howler/Float}     Returns self or current volume.
          */
         volume: function(vol) {
-          var self = this || Howler3;
+          var self = this || Howler4;
           vol = parseFloat(vol);
           if (!self.ctx) {
             setupAudioContext();
@@ -78,7 +78,7 @@ var require_howler = __commonJS({
               return self;
             }
             if (self.usingWebAudio) {
-              self.masterGain.gain.setValueAtTime(vol, Howler3.ctx.currentTime);
+              self.masterGain.gain.setValueAtTime(vol, Howler4.ctx.currentTime);
             }
             for (var i = 0; i < self._howls.length; i++) {
               if (!self._howls[i]._webAudio) {
@@ -100,13 +100,13 @@ var require_howler = __commonJS({
          * @param  {Boolean} muted Is muted or not.
          */
         mute: function(muted) {
-          var self = this || Howler3;
+          var self = this || Howler4;
           if (!self.ctx) {
             setupAudioContext();
           }
           self._muted = muted;
           if (self.usingWebAudio) {
-            self.masterGain.gain.setValueAtTime(muted ? 0 : self._volume, Howler3.ctx.currentTime);
+            self.masterGain.gain.setValueAtTime(muted ? 0 : self._volume, Howler4.ctx.currentTime);
           }
           for (var i = 0; i < self._howls.length; i++) {
             if (!self._howls[i]._webAudio) {
@@ -125,7 +125,7 @@ var require_howler = __commonJS({
          * Handle stopping all sounds globally.
          */
         stop: function() {
-          var self = this || Howler3;
+          var self = this || Howler4;
           for (var i = 0; i < self._howls.length; i++) {
             self._howls[i].stop();
           }
@@ -136,7 +136,7 @@ var require_howler = __commonJS({
          * @return {Howler}
          */
         unload: function() {
-          var self = this || Howler3;
+          var self = this || Howler4;
           for (var i = self._howls.length - 1; i >= 0; i--) {
             self._howls[i].unload();
           }
@@ -153,14 +153,14 @@ var require_howler = __commonJS({
          * @return {Boolean}
          */
         codecs: function(ext) {
-          return (this || Howler3)._codecs[ext.replace(/^x-/, "")];
+          return (this || Howler4)._codecs[ext.replace(/^x-/, "")];
         },
         /**
          * Setup various state values for global tracking.
          * @return {Howler}
          */
         _setup: function() {
-          var self = this || Howler3;
+          var self = this || Howler4;
           self.state = self.ctx ? self.ctx.state || "suspended" : "suspended";
           self._autoSuspend();
           if (!self.usingWebAudio) {
@@ -194,7 +194,7 @@ var require_howler = __commonJS({
          * @return {Howler}
          */
         _setupCodecs: function() {
-          var self = this || Howler3;
+          var self = this || Howler4;
           var audioTest = null;
           try {
             audioTest = typeof Audio !== "undefined" ? new Audio() : null;
@@ -237,7 +237,7 @@ var require_howler = __commonJS({
          * @return {Howler}
          */
         _unlockAudio: function() {
-          var self = this || Howler3;
+          var self = this || Howler4;
           if (self._audioUnlocked || !self.ctx) {
             return;
           }
@@ -307,7 +307,7 @@ var require_howler = __commonJS({
          * @return {Audio} HTML5 Audio object.
          */
         _obtainHtml5Audio: function() {
-          var self = this || Howler3;
+          var self = this || Howler4;
           if (self._html5AudioPool.length) {
             return self._html5AudioPool.pop();
           }
@@ -324,7 +324,7 @@ var require_howler = __commonJS({
          * @return {Howler}
          */
         _releaseHtml5Audio: function(audio) {
-          var self = this || Howler3;
+          var self = this || Howler4;
           if (audio._unlocked) {
             self._html5AudioPool.push(audio);
           }
@@ -337,7 +337,7 @@ var require_howler = __commonJS({
          */
         _autoSuspend: function() {
           var self = this;
-          if (!self.autoSuspend || !self.ctx || typeof self.ctx.suspend === "undefined" || !Howler3.usingWebAudio) {
+          if (!self.autoSuspend || !self.ctx || typeof self.ctx.suspend === "undefined" || !Howler4.usingWebAudio) {
             return;
           }
           for (var i = 0; i < self._howls.length; i++) {
@@ -375,7 +375,7 @@ var require_howler = __commonJS({
          */
         _autoResume: function() {
           var self = this;
-          if (!self.ctx || typeof self.ctx.resume === "undefined" || !Howler3.usingWebAudio) {
+          if (!self.ctx || typeof self.ctx.resume === "undefined" || !Howler4.usingWebAudio) {
             return;
           }
           if (self.state === "running" && self.ctx.state !== "interrupted" && self._suspendTimer) {
@@ -398,7 +398,7 @@ var require_howler = __commonJS({
           return self;
         }
       };
-      var Howler3 = new HowlerGlobal2();
+      var Howler4 = new HowlerGlobal2();
       var Howl3 = function(o) {
         var self = this;
         if (!o.src || o.src.length === 0) {
@@ -415,7 +415,7 @@ var require_howler = __commonJS({
          */
         init: function(o) {
           var self = this;
-          if (!Howler3.ctx) {
+          if (!Howler4.ctx) {
             setupAudioContext();
           }
           self._autoplay = o.autoplay || false;
@@ -454,11 +454,11 @@ var require_howler = __commonJS({
           self._onseek = o.onseek ? [{ fn: o.onseek }] : [];
           self._onunlock = o.onunlock ? [{ fn: o.onunlock }] : [];
           self._onresume = [];
-          self._webAudio = Howler3.usingWebAudio && !self._html5;
-          if (typeof Howler3.ctx !== "undefined" && Howler3.ctx && Howler3.autoUnlock) {
-            Howler3._unlockAudio();
+          self._webAudio = Howler4.usingWebAudio && !self._html5;
+          if (typeof Howler4.ctx !== "undefined" && Howler4.ctx && Howler4.autoUnlock) {
+            Howler4._unlockAudio();
           }
-          Howler3._howls.push(self);
+          Howler4._howls.push(self);
           if (self._autoplay) {
             self._queue.push({
               event: "play",
@@ -479,7 +479,7 @@ var require_howler = __commonJS({
         load: function() {
           var self = this;
           var url = null;
-          if (Howler3.noAudio) {
+          if (Howler4.noAudio) {
             self._emit("loaderror", null, "No audio support.");
             return;
           }
@@ -507,7 +507,7 @@ var require_howler = __commonJS({
             if (!ext) {
               console.warn('No file extension was found. Consider using the "format" property or specify an extension.');
             }
-            if (ext && Howler3.codecs(ext)) {
+            if (ext && Howler4.codecs(ext)) {
               url = self._src[i];
               break;
             }
@@ -585,7 +585,7 @@ var require_howler = __commonJS({
             return sound._id;
           }
           if (self._webAudio) {
-            Howler3._autoResume();
+            Howler4._autoResume();
           }
           var seek = Math.max(0, sound._seek > 0 ? sound._seek : self._sprite[sprite][0] / 1e3);
           var duration = Math.max(0, (self._sprite[sprite][0] + self._sprite[sprite][1]) / 1e3 - seek);
@@ -612,8 +612,8 @@ var require_howler = __commonJS({
               setParams();
               self._refreshBuffer(sound);
               var vol = sound._muted || self._muted ? 0 : sound._volume;
-              node.gain.setValueAtTime(vol, Howler3.ctx.currentTime);
-              sound._playStart = Howler3.ctx.currentTime;
+              node.gain.setValueAtTime(vol, Howler4.ctx.currentTime);
+              sound._playStart = Howler4.ctx.currentTime;
               if (typeof node.bufferSource.start === "undefined") {
                 sound._loop ? node.bufferSource.noteGrainOn(0, seek, 86400) : node.bufferSource.noteGrainOn(0, seek, duration);
               } else {
@@ -629,7 +629,7 @@ var require_howler = __commonJS({
                 }, 0);
               }
             };
-            if (Howler3.state === "running" && Howler3.ctx.state !== "interrupted") {
+            if (Howler4.state === "running" && Howler4.ctx.state !== "interrupted") {
               playWebAudio();
             } else {
               self._playLock = true;
@@ -639,8 +639,8 @@ var require_howler = __commonJS({
           } else {
             var playHtml5 = function() {
               node.currentTime = seek;
-              node.muted = sound._muted || self._muted || Howler3._muted || node.muted;
-              node.volume = sound._volume * Howler3.volume();
+              node.muted = sound._muted || self._muted || Howler4._muted || node.muted;
+              node.volume = sound._volume * Howler4.volume();
               node.playbackRate = sound._rate;
               try {
                 var play = node.play();
@@ -688,7 +688,7 @@ var require_howler = __commonJS({
               node.src = self._src;
               node.load();
             }
-            var loadedNoReadyState = window && window.ejecta || !node.readyState && Howler3._navigator.isCocoonJS;
+            var loadedNoReadyState = window && window.ejecta || !node.readyState && Howler4._navigator.isCocoonJS;
             if (node.readyState >= 3 || loadedNoReadyState) {
               playHtml5();
             } else {
@@ -697,9 +697,9 @@ var require_howler = __commonJS({
               var listener = function() {
                 self._state = "loaded";
                 playHtml5();
-                node.removeEventListener(Howler3._canPlayEvent, listener, false);
+                node.removeEventListener(Howler4._canPlayEvent, listener, false);
               };
-              node.addEventListener(Howler3._canPlayEvent, listener, false);
+              node.addEventListener(Howler4._canPlayEvent, listener, false);
               self._clearTimer(sound._id);
             }
           }
@@ -837,9 +837,9 @@ var require_howler = __commonJS({
                 self._stopFade(sound._id);
               }
               if (self._webAudio && sound._node) {
-                sound._node.gain.setValueAtTime(muted ? 0 : sound._volume, Howler3.ctx.currentTime);
+                sound._node.gain.setValueAtTime(muted ? 0 : sound._volume, Howler4.ctx.currentTime);
               } else if (sound._node) {
-                sound._node.muted = Howler3._muted ? true : muted;
+                sound._node.muted = Howler4._muted ? true : muted;
               }
               self._emit("mute", sound._id);
             }
@@ -895,9 +895,9 @@ var require_howler = __commonJS({
                   self._stopFade(id[i]);
                 }
                 if (self._webAudio && sound._node && !sound._muted) {
-                  sound._node.gain.setValueAtTime(vol, Howler3.ctx.currentTime);
+                  sound._node.gain.setValueAtTime(vol, Howler4.ctx.currentTime);
                 } else if (sound._node && !sound._muted) {
-                  sound._node.volume = vol * Howler3.volume();
+                  sound._node.volume = vol * Howler4.volume();
                 }
                 self._emit("volume", sound._id);
               }
@@ -939,7 +939,7 @@ var require_howler = __commonJS({
                 self._stopFade(ids[i]);
               }
               if (self._webAudio && !sound._muted) {
-                var currentTime = Howler3.ctx.currentTime;
+                var currentTime = Howler4.ctx.currentTime;
                 var end = currentTime + len / 1e3;
                 sound._volume = from;
                 sound._node.gain.setValueAtTime(from, currentTime);
@@ -1005,7 +1005,7 @@ var require_howler = __commonJS({
           var sound = self._soundById(id);
           if (sound && sound._interval) {
             if (self._webAudio) {
-              sound._node.gain.cancelScheduledValues(Howler3.ctx.currentTime);
+              sound._node.gain.cancelScheduledValues(Howler4.ctx.currentTime);
             }
             clearInterval(sound._interval);
             sound._interval = null;
@@ -1107,11 +1107,11 @@ var require_howler = __commonJS({
               if (sound) {
                 if (self.playing(id[i])) {
                   sound._rateSeek = self.seek(id[i]);
-                  sound._playStart = self._webAudio ? Howler3.ctx.currentTime : sound._playStart;
+                  sound._playStart = self._webAudio ? Howler4.ctx.currentTime : sound._playStart;
                 }
                 sound._rate = rate;
                 if (self._webAudio && sound._node && sound._node.bufferSource) {
-                  sound._node.bufferSource.playbackRate.setValueAtTime(rate, Howler3.ctx.currentTime);
+                  sound._node.bufferSource.playbackRate.setValueAtTime(rate, Howler4.ctx.currentTime);
                 } else if (sound._node) {
                   sound._node.playbackRate = rate;
                 }
@@ -1205,7 +1205,7 @@ var require_howler = __commonJS({
               }
             } else {
               if (self._webAudio) {
-                var realTime = self.playing(id) ? Howler3.ctx.currentTime - sound._playStart : 0;
+                var realTime = self.playing(id) ? Howler4.ctx.currentTime - sound._playStart : 0;
                 var rateSeek = sound._rateSeek ? sound._rateSeek - sound._seek : 0;
                 return sound._seek + (rateSeek + realTime * Math.abs(sound._rate));
               } else {
@@ -1268,20 +1268,20 @@ var require_howler = __commonJS({
             if (!self._webAudio) {
               self._clearSound(sounds[i]._node);
               sounds[i]._node.removeEventListener("error", sounds[i]._errorFn, false);
-              sounds[i]._node.removeEventListener(Howler3._canPlayEvent, sounds[i]._loadFn, false);
+              sounds[i]._node.removeEventListener(Howler4._canPlayEvent, sounds[i]._loadFn, false);
               sounds[i]._node.removeEventListener("ended", sounds[i]._endFn, false);
-              Howler3._releaseHtml5Audio(sounds[i]._node);
+              Howler4._releaseHtml5Audio(sounds[i]._node);
             }
             delete sounds[i]._node;
             self._clearTimer(sounds[i]._id);
           }
-          var index = Howler3._howls.indexOf(self);
+          var index = Howler4._howls.indexOf(self);
           if (index >= 0) {
-            Howler3._howls.splice(index, 1);
+            Howler4._howls.splice(index, 1);
           }
           var remCache = true;
-          for (i = 0; i < Howler3._howls.length; i++) {
-            if (Howler3._howls[i]._src === self._src || self._src.indexOf(Howler3._howls[i]._src) >= 0) {
+          for (i = 0; i < Howler4._howls.length; i++) {
+            if (Howler4._howls[i]._src === self._src || self._src.indexOf(Howler4._howls[i]._src) >= 0) {
               remCache = false;
               break;
             }
@@ -1289,7 +1289,7 @@ var require_howler = __commonJS({
           if (cache && remCache) {
             delete cache[self._src];
           }
-          Howler3.noAudio = false;
+          Howler4.noAudio = false;
           self._state = "unloaded";
           self._sounds = [];
           self = null;
@@ -1422,7 +1422,7 @@ var require_howler = __commonJS({
             self._emit("play", sound._id);
             sound._seek = sound._start || 0;
             sound._rateSeek = 0;
-            sound._playStart = Howler3.ctx.currentTime;
+            sound._playStart = Howler4.ctx.currentTime;
             var timeout = (sound._stop - sound._start) * 1e3 / Math.abs(sound._rate);
             self._endTimers[sound._id] = setTimeout(self._ended.bind(self, sound), timeout);
           }
@@ -1433,7 +1433,7 @@ var require_howler = __commonJS({
             sound._rateSeek = 0;
             self._clearTimer(sound._id);
             self._cleanBuffer(sound._node);
-            Howler3._autoSuspend();
+            Howler4._autoSuspend();
           }
           if (!self._webAudio && !loop) {
             self.stop(sound._id, true);
@@ -1541,7 +1541,7 @@ var require_howler = __commonJS({
          */
         _refreshBuffer: function(sound) {
           var self = this;
-          sound._node.bufferSource = Howler3.ctx.createBufferSource();
+          sound._node.bufferSource = Howler4.ctx.createBufferSource();
           sound._node.bufferSource.buffer = cache[self._src];
           if (sound._panner) {
             sound._node.bufferSource.connect(sound._panner);
@@ -1553,7 +1553,7 @@ var require_howler = __commonJS({
             sound._node.bufferSource.loopStart = sound._start || 0;
             sound._node.bufferSource.loopEnd = sound._stop || 0;
           }
-          sound._node.bufferSource.playbackRate.setValueAtTime(sound._rate, Howler3.ctx.currentTime);
+          sound._node.bufferSource.playbackRate.setValueAtTime(sound._rate, Howler4.ctx.currentTime);
           return self;
         },
         /**
@@ -1563,16 +1563,16 @@ var require_howler = __commonJS({
          */
         _cleanBuffer: function(node) {
           var self = this;
-          var isIOS = Howler3._navigator && Howler3._navigator.vendor.indexOf("Apple") >= 0;
+          var isIOS = Howler4._navigator && Howler4._navigator.vendor.indexOf("Apple") >= 0;
           if (!node.bufferSource) {
             return self;
           }
-          if (Howler3._scratchBuffer && node.bufferSource) {
+          if (Howler4._scratchBuffer && node.bufferSource) {
             node.bufferSource.onended = null;
             node.bufferSource.disconnect(0);
             if (isIOS) {
               try {
-                node.bufferSource.buffer = Howler3._scratchBuffer;
+                node.bufferSource.buffer = Howler4._scratchBuffer;
               } catch (e) {
               }
             }
@@ -1585,7 +1585,7 @@ var require_howler = __commonJS({
          * @param  {Object} node Audio node to clear.
          */
         _clearSound: function(node) {
-          var checkIE = /MSIE |Trident\//.test(Howler3._navigator && Howler3._navigator.userAgent);
+          var checkIE = /MSIE |Trident\//.test(Howler4._navigator && Howler4._navigator.userAgent);
           if (!checkIE) {
             node.src = "data:audio/wav;base64,UklGRigAAABXQVZFZm10IBIAAAABAAEARKwAAIhYAQACABAAAABkYXRhAgAAAAEA";
           }
@@ -1611,7 +1611,7 @@ var require_howler = __commonJS({
           self._paused = true;
           self._ended = true;
           self._sprite = "__default";
-          self._id = ++Howler3._counter;
+          self._id = ++Howler4._counter;
           parent._sounds.push(self);
           self.create();
           return self;
@@ -1623,23 +1623,23 @@ var require_howler = __commonJS({
         create: function() {
           var self = this;
           var parent = self._parent;
-          var volume = Howler3._muted || self._muted || self._parent._muted ? 0 : self._volume;
+          var volume = Howler4._muted || self._muted || self._parent._muted ? 0 : self._volume;
           if (parent._webAudio) {
-            self._node = typeof Howler3.ctx.createGain === "undefined" ? Howler3.ctx.createGainNode() : Howler3.ctx.createGain();
-            self._node.gain.setValueAtTime(volume, Howler3.ctx.currentTime);
+            self._node = typeof Howler4.ctx.createGain === "undefined" ? Howler4.ctx.createGainNode() : Howler4.ctx.createGain();
+            self._node.gain.setValueAtTime(volume, Howler4.ctx.currentTime);
             self._node.paused = true;
-            self._node.connect(Howler3.masterGain);
-          } else if (!Howler3.noAudio) {
-            self._node = Howler3._obtainHtml5Audio();
+            self._node.connect(Howler4.masterGain);
+          } else if (!Howler4.noAudio) {
+            self._node = Howler4._obtainHtml5Audio();
             self._errorFn = self._errorListener.bind(self);
             self._node.addEventListener("error", self._errorFn, false);
             self._loadFn = self._loadListener.bind(self);
-            self._node.addEventListener(Howler3._canPlayEvent, self._loadFn, false);
+            self._node.addEventListener(Howler4._canPlayEvent, self._loadFn, false);
             self._endFn = self._endListener.bind(self);
             self._node.addEventListener("ended", self._endFn, false);
             self._node.src = parent._src;
             self._node.preload = parent._preload === true ? "auto" : parent._preload;
-            self._node.volume = volume * Howler3.volume();
+            self._node.volume = volume * Howler4.volume();
             self._node.load();
           }
           return self;
@@ -1660,7 +1660,7 @@ var require_howler = __commonJS({
           self._paused = true;
           self._ended = true;
           self._sprite = "__default";
-          self._id = ++Howler3._counter;
+          self._id = ++Howler4._counter;
           return self;
         },
         /**
@@ -1686,7 +1686,7 @@ var require_howler = __commonJS({
             parent._emit("load");
             parent._loadQueue();
           }
-          self._node.removeEventListener(Howler3._canPlayEvent, self._loadFn, false);
+          self._node.removeEventListener(Howler4._canPlayEvent, self._loadFn, false);
         },
         /**
          * HTML5 Audio ended listener callback.
@@ -1768,10 +1768,10 @@ var require_howler = __commonJS({
             error();
           }
         };
-        if (typeof Promise !== "undefined" && Howler3.ctx.decodeAudioData.length === 1) {
-          Howler3.ctx.decodeAudioData(arraybuffer).then(success).catch(error);
+        if (typeof Promise !== "undefined" && Howler4.ctx.decodeAudioData.length === 1) {
+          Howler4.ctx.decodeAudioData(arraybuffer).then(success).catch(error);
         } else {
-          Howler3.ctx.decodeAudioData(arraybuffer, success, error);
+          Howler4.ctx.decodeAudioData(arraybuffer, success, error);
         }
       };
       var loadSound = function(self, buffer) {
@@ -1788,59 +1788,59 @@ var require_howler = __commonJS({
         }
       };
       var setupAudioContext = function() {
-        if (!Howler3.usingWebAudio) {
+        if (!Howler4.usingWebAudio) {
           return;
         }
         try {
           if (typeof AudioContext !== "undefined") {
-            Howler3.ctx = new AudioContext();
+            Howler4.ctx = new AudioContext();
           } else if (typeof webkitAudioContext !== "undefined") {
-            Howler3.ctx = new webkitAudioContext();
+            Howler4.ctx = new webkitAudioContext();
           } else {
-            Howler3.usingWebAudio = false;
+            Howler4.usingWebAudio = false;
           }
         } catch (e) {
-          Howler3.usingWebAudio = false;
+          Howler4.usingWebAudio = false;
         }
-        if (!Howler3.ctx) {
-          Howler3.usingWebAudio = false;
+        if (!Howler4.ctx) {
+          Howler4.usingWebAudio = false;
         }
-        var iOS = /iP(hone|od|ad)/.test(Howler3._navigator && Howler3._navigator.platform);
-        var appVersion = Howler3._navigator && Howler3._navigator.appVersion.match(/OS (\d+)_(\d+)_?(\d+)?/);
+        var iOS = /iP(hone|od|ad)/.test(Howler4._navigator && Howler4._navigator.platform);
+        var appVersion = Howler4._navigator && Howler4._navigator.appVersion.match(/OS (\d+)_(\d+)_?(\d+)?/);
         var version = appVersion ? parseInt(appVersion[1], 10) : null;
         if (iOS && version && version < 9) {
-          var safari = /safari/.test(Howler3._navigator && Howler3._navigator.userAgent.toLowerCase());
-          if (Howler3._navigator && !safari) {
-            Howler3.usingWebAudio = false;
+          var safari = /safari/.test(Howler4._navigator && Howler4._navigator.userAgent.toLowerCase());
+          if (Howler4._navigator && !safari) {
+            Howler4.usingWebAudio = false;
           }
         }
-        if (Howler3.usingWebAudio) {
-          Howler3.masterGain = typeof Howler3.ctx.createGain === "undefined" ? Howler3.ctx.createGainNode() : Howler3.ctx.createGain();
-          Howler3.masterGain.gain.setValueAtTime(Howler3._muted ? 0 : Howler3._volume, Howler3.ctx.currentTime);
-          Howler3.masterGain.connect(Howler3.ctx.destination);
+        if (Howler4.usingWebAudio) {
+          Howler4.masterGain = typeof Howler4.ctx.createGain === "undefined" ? Howler4.ctx.createGainNode() : Howler4.ctx.createGain();
+          Howler4.masterGain.gain.setValueAtTime(Howler4._muted ? 0 : Howler4._volume, Howler4.ctx.currentTime);
+          Howler4.masterGain.connect(Howler4.ctx.destination);
         }
-        Howler3._setup();
+        Howler4._setup();
       };
       if (typeof define === "function" && define.amd) {
         define([], function() {
           return {
-            Howler: Howler3,
+            Howler: Howler4,
             Howl: Howl3
           };
         });
       }
       if (typeof exports !== "undefined") {
-        exports.Howler = Howler3;
+        exports.Howler = Howler4;
         exports.Howl = Howl3;
       }
       if (typeof global !== "undefined") {
         global.HowlerGlobal = HowlerGlobal2;
-        global.Howler = Howler3;
+        global.Howler = Howler4;
         global.Howl = Howl3;
         global.Sound = Sound2;
       } else if (typeof window !== "undefined") {
         window.HowlerGlobal = HowlerGlobal2;
-        window.Howler = Howler3;
+        window.Howler = Howler4;
         window.Howl = Howl3;
         window.Sound = Sound2;
       }
@@ -2248,7 +2248,6 @@ var import_howler = __toESM(require_howler());
 var AudioEngine = class {
   unlocked = false;
   muted = false;
-  bgm = null;
   windLoop = null;
   oceanLoop = null;
   flutterLoop = null;
@@ -2268,12 +2267,12 @@ var AudioEngine = class {
   droneId = null;
   oceanVolSmooth = 0;
   initialized = false;
+  onUnlocked = null;
   init(muted) {
     this.muted = muted;
     import_howler.Howler.mute(muted);
     if (this.initialized) return;
     this.initialized = true;
-    this.bgm = new import_howler.Howl({ src: ["assets/audio/bgm_mountain_breeze.mp3"], loop: true, volume: 0.28, preload: true });
     this.windLoop = new import_howler.Howl({ src: ["assets/audio/wind_loop.wav"], loop: true, volume: 0, preload: true });
     this.oceanLoop = new import_howler.Howl({ src: ["assets/audio/ocean_waves_loop.mp3"], loop: true, volume: 0, preload: true });
     this.flutterLoop = new import_howler.Howl({ src: ["assets/audio/flutter_loop.wav"], loop: true, volume: 0, preload: true });
@@ -2294,7 +2293,6 @@ var AudioEngine = class {
       if (import_howler.Howler.ctx && import_howler.Howler.ctx.state === "suspended") {
         void import_howler.Howler.ctx.resume();
       }
-      if (this.bgm && !this.bgm.playing()) this.bgm.play();
       if (this.windLoop && this.windId === null) this.windId = this.windLoop.play();
       if (this.oceanLoop && this.oceanId === null) this.oceanId = this.oceanLoop.play();
       if (this.flutterLoop && this.flutterId === null) this.flutterId = this.flutterLoop.play();
@@ -2302,6 +2300,10 @@ var AudioEngine = class {
       if (this.droneBuzz && this.droneId === null) this.droneId = this.droneBuzz.play();
     } catch {
     }
+    this.onUnlocked?.();
+  }
+  setUnlockListener(listener) {
+    this.onUnlocked = listener;
   }
   setMuted(muted) {
     this.muted = muted;
@@ -2474,6 +2476,382 @@ var AudioEngine = class {
   }
   playPanelTear() {
     if (this.unlocked) this.sfxTear?.play();
+  }
+};
+
+// src/music.ts
+var import_howler2 = __toESM(require_howler());
+var DEFAULT_MUSIC_SETTINGS = {
+  mode: "trance",
+  track: "lift",
+  volume: 0.62,
+  fileName: ""
+};
+var BPM = 138;
+var AMBIENT_URL = "assets/audio/bgm_mountain_breeze.mp3";
+function sanitizeMusicSettings(raw) {
+  const mode = raw?.mode === "off" || raw?.mode === "ambient" || raw?.mode === "trance" || raw?.mode === "custom" ? raw.mode : DEFAULT_MUSIC_SETTINGS.mode;
+  const track = raw?.track === "glide" ? "glide" : "lift";
+  const volume = Number.isFinite(raw?.volume) ? Math.min(1, Math.max(0, raw?.volume)) : DEFAULT_MUSIC_SETTINGS.volume;
+  const fileName = typeof raw?.fileName === "string" ? raw.fileName.slice(0, 180) : "";
+  return { mode, track, volume, fileName };
+}
+function midiToHz(midi) {
+  return 440 * Math.pow(2, (midi - 69) / 12);
+}
+function tranceChords(track, beat) {
+  const pair = beat * 8;
+  const sets = track === "lift" ? [
+    { tones: [57, 60, 64], bass: 45 },
+    { tones: [53, 57, 60], bass: 41 },
+    { tones: [60, 64, 67], bass: 48 },
+    { tones: [55, 59, 62], bass: 43 }
+  ] : [
+    { tones: [50, 53, 57], bass: 38 },
+    { tones: [46, 50, 53], bass: 34 },
+    { tones: [53, 57, 60], bass: 41 },
+    { tones: [48, 52, 55], bass: 36 }
+  ];
+  return sets.map((chord, index) => ({
+    start: index * pair,
+    end: (index + 1) * pair,
+    tones: chord.tones,
+    bass: chord.bass
+  }));
+}
+function chordAt(chords, time) {
+  return chords.find((chord) => time >= chord.start && time < chord.end) ?? chords[chords.length - 1];
+}
+function fadeBufferEdges(buffer, seconds) {
+  const fade = Math.min(buffer.length / 2, Math.floor(seconds * buffer.sampleRate));
+  for (let channel = 0; channel < buffer.numberOfChannels; channel += 1) {
+    const data = buffer.getChannelData(channel);
+    for (let i = 0; i < fade; i += 1) {
+      const gain = i / fade;
+      data[i] *= gain;
+      data[data.length - 1 - i] *= gain;
+    }
+  }
+}
+async function renderTrance(track, sampleRate) {
+  const beat = 60 / BPM;
+  const duration = beat * 32;
+  const length = Math.ceil(duration * sampleRate);
+  const ctx = new OfflineAudioContext(2, length, sampleRate);
+  const master = ctx.createGain();
+  master.gain.value = 0.9;
+  const comp = ctx.createDynamicsCompressor();
+  comp.threshold.value = -16;
+  comp.knee.value = 10;
+  comp.ratio.value = 2.4;
+  comp.attack.value = 0.012;
+  comp.release.value = 0.22;
+  master.connect(comp);
+  comp.connect(ctx.destination);
+  const side = ctx.createGain();
+  for (let beatIndex = 0; beatIndex < 32; beatIndex += 1) {
+    const at = beatIndex * beat;
+    side.gain.setValueAtTime(0.2, at);
+    side.gain.linearRampToValueAtTime(1, at + beat * 0.58);
+  }
+  side.connect(master);
+  const delay = ctx.createDelay(1.5);
+  delay.delayTime.value = beat * 0.75;
+  const feedback = ctx.createGain();
+  feedback.gain.value = track === "lift" ? 0.32 : 0.22;
+  const delaySend = ctx.createGain();
+  delaySend.gain.value = track === "lift" ? 0.28 : 0.18;
+  delay.connect(feedback);
+  feedback.connect(delay);
+  delay.connect(delaySend);
+  delaySend.connect(master);
+  const chords = tranceChords(track, beat);
+  const padPeak = track === "lift" ? 1600 : 980;
+  for (const chord of chords) {
+    const filter = ctx.createBiquadFilter();
+    filter.type = "lowpass";
+    filter.Q.value = 0.65;
+    filter.frequency.setValueAtTime(track === "lift" ? 480 : 320, chord.start);
+    filter.frequency.linearRampToValueAtTime(padPeak, chord.end - 0.2);
+    const padGain = ctx.createGain();
+    padGain.gain.setValueAtTime(1e-4, chord.start);
+    padGain.gain.linearRampToValueAtTime(0.22, chord.start + 0.7);
+    padGain.gain.setValueAtTime(0.22, Math.max(chord.start + 0.7, chord.end - 0.65));
+    padGain.gain.linearRampToValueAtTime(1e-4, chord.end);
+    filter.connect(padGain);
+    padGain.connect(master);
+    for (const tone of chord.tones) {
+      for (const detune of [-7, 5]) {
+        const osc = ctx.createOscillator();
+        osc.type = "triangle";
+        osc.frequency.value = midiToHz(tone);
+        osc.detune.value = detune;
+        const voice = ctx.createGain();
+        voice.gain.value = 0.16;
+        osc.connect(voice);
+        voice.connect(filter);
+        osc.start(chord.start);
+        osc.stop(chord.end);
+      }
+    }
+    const noteLen = beat * 0.46;
+    for (let at = chord.start + beat * 0.5; at < chord.end - 0.05; at += beat) {
+      const osc = ctx.createOscillator();
+      osc.type = "sine";
+      osc.frequency.value = midiToHz(chord.bass);
+      const harmonic = ctx.createOscillator();
+      harmonic.type = "triangle";
+      harmonic.frequency.value = midiToHz(chord.bass) * 2;
+      const noteGain = ctx.createGain();
+      noteGain.gain.setValueAtTime(1e-4, at);
+      noteGain.gain.linearRampToValueAtTime(0.62, at + 0.03);
+      noteGain.gain.linearRampToValueAtTime(1e-4, at + noteLen);
+      const harmGain = ctx.createGain();
+      harmGain.gain.value = 0.18;
+      osc.connect(noteGain);
+      harmonic.connect(harmGain);
+      harmGain.connect(noteGain);
+      noteGain.connect(side);
+      osc.start(at);
+      harmonic.start(at);
+      osc.stop(at + noteLen);
+      harmonic.stop(at + noteLen);
+    }
+  }
+  const pattern = track === "lift" ? [0, 2, 1, 2, 0, 2, 0, 1] : [0, 1, 2, 1, 2, 0, 1, 2];
+  const step = track === "lift" ? beat / 4 : beat / 2;
+  const steps = Math.floor(duration / step);
+  for (let index = 0; index < steps; index += 1) {
+    const at = index * step;
+    const chord = chordAt(chords, at);
+    const degree = pattern[index % pattern.length];
+    const jump = track === "lift" && index % 8 === 6 ? 12 : 0;
+    const tone = (degree < chord.tones.length ? chord.tones[degree] : chord.tones[0]) + jump;
+    const osc = ctx.createOscillator();
+    osc.type = "sawtooth";
+    osc.frequency.value = midiToHz(tone + 12);
+    const filter = ctx.createBiquadFilter();
+    filter.type = "lowpass";
+    filter.frequency.value = track === "lift" ? 2400 : 1400;
+    const noteGain = ctx.createGain();
+    const pluck = track === "lift" ? 0.11 : 0.18;
+    noteGain.gain.setValueAtTime(1e-4, at);
+    noteGain.gain.linearRampToValueAtTime(pluck, at + 0.012);
+    noteGain.gain.exponentialRampToValueAtTime(1e-4, at + (track === "lift" ? 0.16 : 0.32));
+    osc.connect(filter);
+    filter.connect(noteGain);
+    noteGain.connect(master);
+    noteGain.connect(delay);
+    osc.start(at);
+    osc.stop(at + (track === "lift" ? 0.18 : 0.34));
+  }
+  for (let beatIndex = 0; beatIndex < 32; beatIndex += 1) {
+    const at = beatIndex * beat;
+    const osc = ctx.createOscillator();
+    osc.type = "sine";
+    osc.frequency.setValueAtTime(148, at);
+    osc.frequency.exponentialRampToValueAtTime(48, at + 0.09);
+    const noteGain = ctx.createGain();
+    noteGain.gain.setValueAtTime(0.34, at);
+    noteGain.gain.exponentialRampToValueAtTime(1e-4, at + 0.16);
+    osc.connect(noteGain);
+    noteGain.connect(master);
+    osc.start(at);
+    osc.stop(at + 0.18);
+  }
+  const hatLen = Math.floor(sampleRate * 0.04);
+  const hatBuffer = ctx.createBuffer(1, hatLen, sampleRate);
+  const hatData = hatBuffer.getChannelData(0);
+  for (let i = 0; i < hatLen; i += 1) hatData[i] = Math.random() * 2 - 1;
+  const hatEvery = track === "lift" ? beat / 2 : beat;
+  for (let at = hatEvery; at < duration - 0.05; at += hatEvery) {
+    const src = ctx.createBufferSource();
+    src.buffer = hatBuffer;
+    const highpass = ctx.createBiquadFilter();
+    highpass.type = "highpass";
+    highpass.frequency.value = 7e3;
+    const noteGain = ctx.createGain();
+    noteGain.gain.setValueAtTime(0.045, at);
+    noteGain.gain.exponentialRampToValueAtTime(1e-4, at + 0.04);
+    src.connect(highpass);
+    highpass.connect(noteGain);
+    noteGain.connect(master);
+    src.start(at);
+    src.stop(at + 0.045);
+  }
+  const rendered = await ctx.startRendering();
+  fadeBufferEdges(rendered, 0.02);
+  return rendered;
+}
+function howlerContext() {
+  const existing = import_howler2.Howler.ctx;
+  if (existing) return existing;
+  const Ctx = window.AudioContext || window.webkitAudioContext;
+  if (!Ctx) throw new Error("Web Audio is not available");
+  return new Ctx();
+}
+function outputNode(ctx) {
+  const master = import_howler2.Howler.masterGain;
+  return master ?? ctx.destination;
+}
+var MusicEngine = class {
+  settings = { ...DEFAULT_MUSIC_SETTINGS };
+  unlocked = false;
+  muted = false;
+  generation = 0;
+  playingKey = "";
+  customToken = 0;
+  customBuffer = null;
+  ambient = null;
+  trance = /* @__PURE__ */ new Map();
+  gain = null;
+  source = null;
+  prepare(settings) {
+    this.settings = sanitizeMusicSettings(settings);
+  }
+  getSettings() {
+    return { ...this.settings };
+  }
+  setMuted(muted) {
+    this.muted = muted;
+    this.rampGain();
+  }
+  setChoice(settings) {
+    this.settings = sanitizeMusicSettings(settings);
+    if (this.unlocked) void this.apply();
+    else this.rampGain();
+  }
+  unlock() {
+    if (this.unlocked) {
+      void this.apply();
+      return;
+    }
+    this.unlocked = true;
+    try {
+      const ctx = howlerContext();
+      if (ctx.state === "suspended") void ctx.resume();
+    } catch {
+      return;
+    }
+    void this.apply();
+  }
+  async loadCustomFile(file) {
+    const allowed = /\.(mp3|wav|ogg)$/i.test(file.name) || /^audio\/(mpeg|wav|wave|ogg|x-wav)/i.test(file.type);
+    if (!allowed) return false;
+    try {
+      const ctx = howlerContext();
+      if (ctx.state === "suspended") await ctx.resume();
+      const copy = (await file.arrayBuffer()).slice(0);
+      this.customBuffer = await ctx.decodeAudioData(copy);
+      this.customToken += 1;
+      this.settings = sanitizeMusicSettings({ ...this.settings, mode: "custom", fileName: file.name });
+      this.unlocked = true;
+      await this.apply();
+      return true;
+    } catch {
+      return false;
+    }
+  }
+  targetGain() {
+    if (this.muted || this.settings.mode === "off") return 0;
+    return this.settings.volume * 0.78;
+  }
+  ensureGain(ctx) {
+    if (!this.gain) {
+      this.gain = ctx.createGain();
+      this.gain.gain.value = 1e-4;
+      this.gain.connect(outputNode(ctx));
+    }
+    return this.gain;
+  }
+  rampGain() {
+    if (!this.gain) return;
+    const ctx = howlerContext();
+    const now = ctx.currentTime;
+    const current = this.gain.gain.value;
+    this.gain.gain.cancelScheduledValues(now);
+    this.gain.gain.setValueAtTime(current, now);
+    this.gain.gain.linearRampToValueAtTime(Math.max(1e-4, this.targetGain()), now + 0.08);
+  }
+  stopSource() {
+    const src = this.source;
+    this.source = null;
+    if (!src) return;
+    try {
+      src.stop();
+    } catch {
+    }
+    try {
+      src.disconnect();
+    } catch {
+    }
+  }
+  startBuffer(buffer, key) {
+    const ctx = howlerContext();
+    const gain = this.ensureGain(ctx);
+    this.stopSource();
+    const src = ctx.createBufferSource();
+    src.buffer = buffer;
+    src.loop = true;
+    src.connect(gain);
+    const now = ctx.currentTime;
+    gain.gain.cancelScheduledValues(now);
+    gain.gain.setValueAtTime(1e-4, now);
+    gain.gain.linearRampToValueAtTime(Math.max(1e-4, this.targetGain()), now + 0.18);
+    src.start();
+    this.source = src;
+    this.playingKey = key;
+  }
+  async apply() {
+    const generation = ++this.generation;
+    const settings = this.settings;
+    if (!this.unlocked || settings.mode === "off") {
+      this.playingKey = "";
+      if (this.gain) this.rampGain();
+      window.setTimeout(() => {
+        if (generation === this.generation) this.stopSource();
+      }, 120);
+      return;
+    }
+    const key = settings.mode === "trance" ? `trance:${settings.track}` : settings.mode === "custom" ? `custom:${this.customToken}` : "ambient";
+    if (key === this.playingKey && this.source) {
+      this.rampGain();
+      return;
+    }
+    try {
+      const ctx = howlerContext();
+      if (ctx.state === "suspended") await ctx.resume();
+      if (generation !== this.generation) return;
+      let buffer = null;
+      if (settings.mode === "trance") buffer = await this.tranceBuffer(ctx, settings.track);
+      else if (settings.mode === "ambient") buffer = await this.loadAmbient(ctx);
+      else buffer = this.customBuffer;
+      if (generation !== this.generation) return;
+      if (!buffer) {
+        this.playingKey = "";
+        this.stopSource();
+        return;
+      }
+      this.startBuffer(buffer, key);
+    } catch (error) {
+      this.playingKey = "";
+      console.warn("Music could not start", error);
+    }
+  }
+  async tranceBuffer(ctx, track) {
+    const cached = this.trance.get(track);
+    if (cached && cached.sampleRate === ctx.sampleRate) return cached;
+    const rendered = await renderTrance(track, ctx.sampleRate);
+    this.trance.set(track, rendered);
+    return rendered;
+  }
+  async loadAmbient(ctx) {
+    if (this.ambient && this.ambient.sampleRate === ctx.sampleRate) return this.ambient;
+    const response = await fetch(AMBIENT_URL);
+    if (!response.ok) throw new Error("Ambient track missing");
+    const copy = (await response.arrayBuffer()).slice(0);
+    this.ambient = await ctx.decodeAudioData(copy);
+    return this.ambient;
   }
 };
 
@@ -8072,7 +8450,8 @@ var DEFAULT_SAVE = {
   progressiveHighestUnlocked: 0,
   progressiveTourCompleted: false,
   muted: false,
-  settings: { ...DEFAULT_CONTROL_SETTINGS }
+  settings: { ...DEFAULT_CONTROL_SETTINGS },
+  music: { ...DEFAULT_MUSIC_SETTINGS }
 };
 var STORAGE_KEY = "aero_breeze_records_v2";
 var memoryFallback = /* @__PURE__ */ new Map();
@@ -8131,7 +8510,8 @@ function sanitizeSave(raw) {
     progressiveHighestUnlocked: highestUnlocked,
     progressiveTourCompleted: Boolean(raw.progressiveTourCompleted),
     muted: Boolean(raw.muted),
-    settings: sanitizeSettings(raw.settings)
+    settings: sanitizeSettings(raw.settings),
+    music: sanitizeMusicSettings(raw.music)
   };
 }
 async function loadPersistentData() {
@@ -8851,6 +9231,7 @@ var HudOverlay = class {
   selectedLength = "standard";
   selectedLevel = "summit";
   settings;
+  music = { ...DEFAULT_MUSIC_SETTINGS };
   settingsOpen = false;
   profileOpen = false;
   combosOpen;
@@ -9008,6 +9389,7 @@ var HudOverlay = class {
     this.syncSettingsControls();
     this.syncControlsGuide();
     this.syncCombosButton();
+    this.bindMusicControls();
     this.btnModeRegular.addEventListener("click", () => {
       if (this.gameMode === "regular") return;
       this.setGameMode("regular", this.progressiveStageIndex);
@@ -9275,6 +9657,84 @@ var HudOverlay = class {
       this.pilotPasswordConfirm.value = "";
       this.pilotSigninError.textContent = "";
     }
+  }
+  setMusic(music) {
+    this.music = { ...music };
+    this.syncMusicControls();
+  }
+  bindMusicControls() {
+    document.querySelectorAll("[data-music-mode]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const mode = btn.dataset.musicMode;
+        if (mode !== "off" && mode !== "ambient" && mode !== "trance" && mode !== "custom") return;
+        this.music.mode = mode;
+        this.syncMusicControls();
+        this.callbacks.onMusicChange({ ...this.music });
+      });
+    });
+    document.querySelectorAll("[data-music-track]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const track = btn.dataset.musicTrack === "glide" ? "glide" : "lift";
+        this.music.mode = "trance";
+        this.music.track = track;
+        this.syncMusicControls();
+        this.callbacks.onMusicChange({ ...this.music });
+      });
+    });
+    document.querySelectorAll(".music-volume").forEach((slider) => {
+      slider.addEventListener("input", () => {
+        this.music.volume = Number(slider.value) / 100;
+        this.syncMusicControls();
+        this.callbacks.onMusicChange({ ...this.music });
+      });
+    });
+    const fileInput = document.getElementById("music-file-input");
+    document.querySelectorAll(".music-file-btn").forEach((btn) => {
+      btn.addEventListener("click", () => fileInput?.click());
+    });
+    fileInput?.addEventListener("change", () => {
+      const file = fileInput.files?.[0];
+      fileInput.value = "";
+      if (!file) return;
+      const allowed = /\.(mp3|wav|ogg)$/i.test(file.name);
+      if (!allowed) {
+        this.showToast("Choose an mp3, wav, or ogg file.", "info");
+        return;
+      }
+      this.music.mode = "custom";
+      this.music.fileName = file.name;
+      this.syncMusicControls();
+      this.callbacks.onMusicFile(file);
+    });
+    this.syncMusicControls();
+  }
+  syncMusicControls() {
+    const modeLabel = this.music.mode === "off" ? "Off" : this.music.mode === "ambient" ? "Ambient" : this.music.mode === "custom" ? "Custom File" : this.music.track === "glide" ? "Trance \xB7 Glide" : "Trance \xB7 Lift";
+    const label = document.getElementById("set-music-val");
+    if (label) label.textContent = modeLabel;
+    document.querySelectorAll("[data-music-mode]").forEach((btn) => {
+      btn.classList.toggle("active", btn.dataset.musicMode === this.music.mode);
+    });
+    document.querySelectorAll("[data-music-track]").forEach((btn) => {
+      btn.classList.toggle("active", btn.dataset.musicTrack === this.music.track);
+    });
+    document.getElementById("title-music-tracks")?.classList.toggle("music-collapsed", this.music.mode !== "trance");
+    document.getElementById("set-music-tracks")?.classList.toggle("music-collapsed", this.music.mode !== "trance");
+    document.getElementById("title-music-file-row")?.classList.toggle("music-collapsed", this.music.mode !== "custom");
+    document.getElementById("set-music-file-row")?.classList.toggle("music-collapsed", this.music.mode !== "custom");
+    const fileLabel = this.music.fileName || "Choose the track again \u2014 it stays on this device";
+    const titleFile = document.getElementById("title-music-file-name");
+    const settingsFile = document.getElementById("set-music-file-name");
+    if (titleFile) titleFile.textContent = this.music.fileName || "No track chosen yet";
+    if (settingsFile) settingsFile.textContent = this.music.mode === "custom" ? fileLabel : "No track chosen yet";
+    const percent = String(Math.round(this.music.volume * 100));
+    document.querySelectorAll(".music-volume-val").forEach((el) => {
+      el.textContent = `${percent}%`;
+    });
+    document.querySelectorAll(".music-volume").forEach((slider) => {
+      if (document.activeElement === slider) return;
+      slider.value = percent;
+    });
   }
   setNewBestFlag(isNewBest) {
     this.lastRunWasNewBest = isNewBest;
@@ -12216,7 +12676,11 @@ async function bootstrap() {
   const savedData = await loadPersistentData();
   const initialPilot = await profileService.init(savedData.bestScore, savedData.bestTimeSec);
   const audio = new AudioEngine();
+  const music = new MusicEngine();
   audio.init(savedData.muted);
+  music.prepare(savedData.music);
+  music.setMuted(savedData.muted);
+  audio.setUnlockListener(() => music.unlock());
   let hud;
   let world;
   let paused = false;
@@ -12365,7 +12829,8 @@ async function bootstrap() {
       progressiveHighestUnlocked: sim.progressiveHighestUnlocked,
       progressiveTourCompleted: sim.progressiveTourCompleted,
       muted: audio.isMuted(),
-      settings: sim.settings
+      settings: sim.settings,
+      music: music.getSettings()
     });
   };
   hud = new HudOverlay(
@@ -12451,6 +12916,7 @@ async function bootstrap() {
         audio.unlock();
         const next = !audio.isMuted();
         audio.setMuted(next);
+        music.setMuted(next);
         audio.playClick();
         persistRecords();
       },
@@ -12478,6 +12944,23 @@ async function bootstrap() {
         hud.setProfileOpen(false);
         sim.resetToCleanLaunch();
         updateTouchGamepad(true, false, sim.settings.controlScheme);
+      },
+      onMusicChange: (choice) => {
+        audio.unlock();
+        music.setChoice(choice);
+        persistRecords();
+      },
+      onMusicFile: (file) => {
+        audio.unlock();
+        void music.loadCustomFile(file).then((ok) => {
+          if (!ok) {
+            hud.showToast("That audio file could not be played. Choose an mp3, wav, or ogg.", "info");
+            return;
+          }
+          hud.setMusic(music.getSettings());
+          persistRecords();
+          hud.showToast(`Playing ${file.name}`, "info");
+        });
       },
       onSettingsChange: (nextSettings) => {
         sim.applySettings(nextSettings);
@@ -12550,6 +13033,7 @@ async function bootstrap() {
     sim.progressiveHighestUnlocked,
     sim.progressiveTourCompleted
   );
+  hud.setMusic(savedData.music);
   refreshProfileUi();
   hud.setSignedIn(profileService.isSignedIn(), profileService.getActivePilot().callsign);
   window.setInterval(() => {
@@ -12570,7 +13054,8 @@ async function bootstrap() {
       progressiveHighestUnlocked: sim.progressiveHighestUnlocked,
       progressiveTourCompleted: sim.progressiveTourCompleted,
       muted: audio.isMuted(),
-      settings: sim.settings
+      settings: sim.settings,
+      music: music.getSettings()
     };
   });
   const keys = /* @__PURE__ */ new Set();

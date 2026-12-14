@@ -1,3 +1,4 @@
+import { DEFAULT_MUSIC_SETTINGS, type MusicMode, type MusicSettings, type TranceTrackId } from '../music';
 import type { LeaderboardEntry, PilotProfile } from '../services/profileService';
 import {
   DEFAULT_CONTROL_SETTINGS,
@@ -29,6 +30,8 @@ export interface HudCallbacks {
   onDeployDrone: () => void;
   onResetLaunch: () => void;
   onSettingsChange: (settings: ControlSettings) => void;
+  onMusicChange: (music: MusicSettings) => void;
+  onMusicFile: (file: File) => void;
   onSettingsOpenChange: (open: boolean) => void;
   onProfileOpenChange: (open: boolean) => void;
   onSignInPilot: (callsign: string, password: string) => void;
@@ -46,6 +49,7 @@ export class HudOverlay {
   private selectedLength: LineLengthId = 'standard';
   private selectedLevel: LevelId = 'summit';
   private settings: ControlSettings;
+  private music: MusicSettings = { ...DEFAULT_MUSIC_SETTINGS };
   private settingsOpen = false;
   private profileOpen = false;
   private combosOpen: boolean;
@@ -227,6 +231,7 @@ export class HudOverlay {
     this.syncSettingsControls();
     this.syncControlsGuide();
     this.syncCombosButton();
+    this.bindMusicControls();
 
     this.btnModeRegular.addEventListener('click', () => {
       if (this.gameMode === 'regular') return;
@@ -535,6 +540,96 @@ export class HudOverlay {
       this.pilotPasswordConfirm.value = '';
       this.pilotSigninError.textContent = '';
     }
+  }
+
+  public setMusic(music: MusicSettings): void {
+    this.music = { ...music };
+    this.syncMusicControls();
+  }
+
+  private bindMusicControls(): void {
+    document.querySelectorAll<HTMLButtonElement>('[data-music-mode]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const mode = btn.dataset.musicMode as MusicMode;
+        if (mode !== 'off' && mode !== 'ambient' && mode !== 'trance' && mode !== 'custom') return;
+        this.music.mode = mode;
+        this.syncMusicControls();
+        this.callbacks.onMusicChange({ ...this.music });
+      });
+    });
+    document.querySelectorAll<HTMLButtonElement>('[data-music-track]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const track = btn.dataset.musicTrack === 'glide' ? 'glide' : 'lift';
+        this.music.mode = 'trance';
+        this.music.track = track as TranceTrackId;
+        this.syncMusicControls();
+        this.callbacks.onMusicChange({ ...this.music });
+      });
+    });
+    document.querySelectorAll<HTMLInputElement>('.music-volume').forEach((slider) => {
+      slider.addEventListener('input', () => {
+        this.music.volume = Number(slider.value) / 100;
+        this.syncMusicControls();
+        this.callbacks.onMusicChange({ ...this.music });
+      });
+    });
+    const fileInput = document.getElementById('music-file-input') as HTMLInputElement | null;
+    document.querySelectorAll<HTMLButtonElement>('.music-file-btn').forEach((btn) => {
+      btn.addEventListener('click', () => fileInput?.click());
+    });
+    fileInput?.addEventListener('change', () => {
+      const file = fileInput.files?.[0];
+      fileInput.value = '';
+      if (!file) return;
+      const allowed = /\.(mp3|wav|ogg)$/i.test(file.name);
+      if (!allowed) {
+        this.showToast('Choose an mp3, wav, or ogg file.', 'info');
+        return;
+      }
+      this.music.mode = 'custom';
+      this.music.fileName = file.name;
+      this.syncMusicControls();
+      this.callbacks.onMusicFile(file);
+    });
+    this.syncMusicControls();
+  }
+
+  private syncMusicControls(): void {
+    const modeLabel =
+      this.music.mode === 'off'
+        ? 'Off'
+        : this.music.mode === 'ambient'
+          ? 'Ambient'
+          : this.music.mode === 'custom'
+            ? 'Custom File'
+            : this.music.track === 'glide'
+              ? 'Trance · Glide'
+              : 'Trance · Lift';
+    const label = document.getElementById('set-music-val');
+    if (label) label.textContent = modeLabel;
+    document.querySelectorAll<HTMLButtonElement>('[data-music-mode]').forEach((btn) => {
+      btn.classList.toggle('active', btn.dataset.musicMode === this.music.mode);
+    });
+    document.querySelectorAll<HTMLButtonElement>('[data-music-track]').forEach((btn) => {
+      btn.classList.toggle('active', btn.dataset.musicTrack === this.music.track);
+    });
+    document.getElementById('title-music-tracks')?.classList.toggle('music-collapsed', this.music.mode !== 'trance');
+    document.getElementById('set-music-tracks')?.classList.toggle('music-collapsed', this.music.mode !== 'trance');
+    document.getElementById('title-music-file-row')?.classList.toggle('music-collapsed', this.music.mode !== 'custom');
+    document.getElementById('set-music-file-row')?.classList.toggle('music-collapsed', this.music.mode !== 'custom');
+    const fileLabel = this.music.fileName || 'Choose the track again — it stays on this device';
+    const titleFile = document.getElementById('title-music-file-name');
+    const settingsFile = document.getElementById('set-music-file-name');
+    if (titleFile) titleFile.textContent = this.music.fileName || 'No track chosen yet';
+    if (settingsFile) settingsFile.textContent = this.music.mode === 'custom' ? fileLabel : 'No track chosen yet';
+    const percent = String(Math.round(this.music.volume * 100));
+    document.querySelectorAll<HTMLElement>('.music-volume-val').forEach((el) => {
+      el.textContent = `${percent}%`;
+    });
+    document.querySelectorAll<HTMLInputElement>('.music-volume').forEach((slider) => {
+      if (document.activeElement === slider) return;
+      slider.value = percent;
+    });
   }
 
   public setNewBestFlag(isNewBest: boolean): void {

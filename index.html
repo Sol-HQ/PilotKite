@@ -808,6 +808,29 @@
       font-weight: bold;
     }
 
+    .music-block {
+      margin: 8px 0 2px;
+      text-align: left;
+    }
+
+    .music-note {
+      font-size: 11px;
+      color: #6b5a49;
+      margin: 4px 0 0;
+    }
+
+    .music-collapsed {
+      display: none !important;
+    }
+
+    .music-file-input {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      opacity: 0;
+      pointer-events: none;
+    }
+
     .setting-inline {
       display: flex;
       justify-content: space-between;
@@ -1865,6 +1888,29 @@
             <div class="line-card-desc"><strong>Mouse</strong> Steer Path • <strong>LMB</strong> Axel • <strong>RMB</strong> Stall • <strong>MMB</strong> Fade • <strong>Wheel</strong> Turtle/Launch • <strong>WASD</strong> Walk</div>
           </button>
         </div>
+        <div class="music-block">
+          <div class="setup-section-label">Music</div>
+          <div class="preset-row">
+            <button class="preset-btn" data-music-mode="off" type="button">Off</button>
+            <button class="preset-btn" data-music-mode="ambient" type="button">Ambient</button>
+            <button class="preset-btn active" data-music-mode="trance" type="button">Trance</button>
+            <button class="preset-btn" data-music-mode="custom" type="button">Custom File</button>
+          </div>
+          <div class="preset-row" id="title-music-tracks">
+            <button class="preset-btn active" data-music-track="lift" type="button">Lift · 138</button>
+            <button class="preset-btn" data-music-track="glide" type="button">Glide · 138</button>
+          </div>
+          <div class="preset-row music-collapsed" id="title-music-file-row">
+            <button class="preset-btn music-file-btn" type="button">Choose mp3, wav, or ogg</button>
+            <span class="music-note" id="title-music-file-name">No track chosen yet</span>
+          </div>
+          <div class="setting-head">
+            <span>Music Volume</span>
+            <span class="setting-val music-volume-val">62%</span>
+          </div>
+          <input class="setting-slider music-volume" type="range" min="0" max="100" step="1" value="62" aria-label="Music volume">
+          <p class="music-note">Lift and Glide are trance loops. Ambient is the mountain breeze. A custom track stays on this device.</p>
+        </div>
         <div class="title-actions">
           <button class="btn-primary" id="btn-start" type="button">Launch Kite</button>
           <button class="btn-title-secondary" id="btn-title-settings" type="button">Settings / Controls</button>
@@ -1974,6 +2020,32 @@
           <button class="settings-close-x" id="btn-settings-x" type="button" title="Close [Esc / Tab]" aria-label="Close Settings">✕</button>
         </div>
         <div class="settings-grid">
+          <div class="setting-row">
+            <div class="setting-head">
+              <span>Music</span>
+              <span class="setting-val" id="set-music-val">Trance · Lift</span>
+            </div>
+            <div class="preset-row">
+              <button class="preset-btn" data-music-mode="off" type="button">Off</button>
+              <button class="preset-btn" data-music-mode="ambient" type="button">Ambient</button>
+              <button class="preset-btn active" data-music-mode="trance" type="button">Trance</button>
+              <button class="preset-btn" data-music-mode="custom" type="button">Custom File</button>
+            </div>
+            <div class="preset-row" id="set-music-tracks">
+              <button class="preset-btn active" data-music-track="lift" type="button">Lift · 138</button>
+              <button class="preset-btn" data-music-track="glide" type="button">Glide · 138</button>
+            </div>
+            <div class="preset-row music-collapsed" id="set-music-file-row">
+              <button class="preset-btn music-file-btn" type="button">Choose mp3, wav, or ogg</button>
+              <span class="music-note" id="set-music-file-name">No track chosen yet</span>
+            </div>
+            <div class="setting-head">
+              <span>Music Volume</span>
+              <span class="setting-val music-volume-val">62%</span>
+            </div>
+            <input class="setting-slider music-volume" type="range" min="0" max="100" step="1" value="62" aria-label="Music volume">
+          </div>
+
           <div class="setting-row">
             <div class="setting-head">
               <span>Control Preset <span class="gamepad-status-pill" id="settings-gamepad-pill">No Controller</span></span>
@@ -2122,6 +2194,7 @@
     </div>
   </div>
 
-  <script type="module" src="dist/bundle.js?v=20261213-accounts"></script>
+  <input class="music-file-input" id="music-file-input" type="file" accept=".mp3,.wav,.ogg,audio/mpeg,audio/wav,audio/ogg" tabindex="-1" aria-hidden="true">
+  <script type="module" src="dist/bundle.js?v=20261213-music"></script>
 </body>
 </html>

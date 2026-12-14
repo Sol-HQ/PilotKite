@@ -1,3 +1,4 @@
+import { DEFAULT_MUSIC_SETTINGS, sanitizeMusicSettings, type MusicSettings } from './music';
 import {
   DEFAULT_CONTROL_SETTINGS,
   type ControlSchemeId,
@@ -20,6 +21,7 @@ export interface PersistentData {
   progressiveTourCompleted: boolean;
   muted: boolean;
   settings: ControlSettings;
+  music: MusicSettings;
 }
 
 const DEFAULT_SAVE: PersistentData = {
@@ -34,6 +36,7 @@ const DEFAULT_SAVE: PersistentData = {
   progressiveTourCompleted: false,
   muted: false,
   settings: { ...DEFAULT_CONTROL_SETTINGS },
+  music: { ...DEFAULT_MUSIC_SETTINGS },
 };
 
 const STORAGE_KEY = 'aero_breeze_records_v2';
@@ -135,6 +138,7 @@ function sanitizeSave(raw: Partial<PersistentData> | null | undefined): Persiste
     progressiveTourCompleted: Boolean(raw.progressiveTourCompleted),
     muted: Boolean(raw.muted),
     settings: sanitizeSettings(raw.settings),
+    music: sanitizeMusicSettings(raw.music),
   };
 }
 

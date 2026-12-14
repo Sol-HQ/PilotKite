@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { AudioEngine } from './audio';
+import { MusicEngine } from './music';
 import { KiteSimulation } from './physics/kiteSim';
 import { getTerrainHeight } from './physics/terrain';
 import {
@@ -31,7 +32,11 @@ async function bootstrap(): Promise<void> {
   const savedData: PersistentData = await loadPersistentData();
   const initialPilot = await profileService.init(savedData.bestScore, savedData.bestTimeSec);
   const audio = new AudioEngine();
+  const music = new MusicEngine();
   audio.init(savedData.muted);
+  music.prepare(savedData.music);
+  music.setMuted(savedData.muted);
+  audio.setUnlockListener(() => music.unlock());
 
   let hud: HudOverlay;
   let world: PassWorld;
@@ -188,6 +193,7 @@ async function bootstrap(): Promise<void> {
       progressiveTourCompleted: sim.progressiveTourCompleted,
       muted: audio.isMuted(),
       settings: sim.settings,
+      music: music.getSettings(),
     });
   };
 
@@ -274,6 +280,7 @@ async function bootstrap(): Promise<void> {
         audio.unlock();
         const next = !audio.isMuted();
         audio.setMuted(next);
+        music.setMuted(next);
         audio.playClick();
         persistRecords();
       },
@@ -301,6 +308,23 @@ async function bootstrap(): Promise<void> {
         hud.setProfileOpen(false);
         sim.resetToCleanLaunch();
         updateTouchGamepad(true, false, sim.settings.controlScheme);
+      },
+      onMusicChange: (choice) => {
+        audio.unlock();
+        music.setChoice(choice);
+        persistRecords();
+      },
+      onMusicFile: (file) => {
+        audio.unlock();
+        void music.loadCustomFile(file).then((ok) => {
+          if (!ok) {
+            hud.showToast('That audio file could not be played. Choose an mp3, wav, or ogg.', 'info');
+            return;
+          }
+          hud.setMusic(music.getSettings());
+          persistRecords();
+          hud.showToast(`Playing ${file.name}`, 'info');
+        });
       },
       onSettingsChange: (nextSettings: ControlSettings) => {
         sim.applySettings(nextSettings);
@@ -373,6 +397,7 @@ async function bootstrap(): Promise<void> {
     sim.progressiveHighestUnlocked,
     sim.progressiveTourCompleted
   );
+  hud.setMusic(savedData.music);
   refreshProfileUi();
   hud.setSignedIn(profileService.isSignedIn(), profileService.getActivePilot().callsign);
   window.setInterval(() => {
@@ -396,6 +421,7 @@ async function bootstrap(): Promise<void> {
       progressiveTourCompleted: sim.progressiveTourCompleted,
       muted: audio.isMuted(),
       settings: sim.settings,
+      music: music.getSettings(),
     };
   });
 

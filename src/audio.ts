@@ -5,7 +5,6 @@ export class AudioEngine {
   private unlocked = false;
   private muted = false;
 
-  private bgm: Howl | null = null;
   private windLoop: Howl | null = null;
   private oceanLoop: Howl | null = null;
   private flutterLoop: Howl | null = null;
@@ -28,6 +27,7 @@ export class AudioEngine {
   private oceanVolSmooth = 0;
 
   private initialized = false;
+  private onUnlocked: (() => void) | null = null;
 
   init(muted: boolean): void {
     this.muted = muted;
@@ -35,7 +35,6 @@ export class AudioEngine {
     if (this.initialized) return;
     this.initialized = true;
 
-    this.bgm = new Howl({ src: ['assets/audio/bgm_mountain_breeze.mp3'], loop: true, volume: 0.28, preload: true });
     this.windLoop = new Howl({ src: ['assets/audio/wind_loop.wav'], loop: true, volume: 0.0, preload: true });
     this.oceanLoop = new Howl({ src: ['assets/audio/ocean_waves_loop.mp3'], loop: true, volume: 0.0, preload: true });
     this.flutterLoop = new Howl({ src: ['assets/audio/flutter_loop.wav'], loop: true, volume: 0.0, preload: true });
@@ -58,7 +57,6 @@ export class AudioEngine {
       if (Howler.ctx && Howler.ctx.state === 'suspended') {
         void Howler.ctx.resume();
       }
-      if (this.bgm && !this.bgm.playing()) this.bgm.play();
       if (this.windLoop && this.windId === null) this.windId = this.windLoop.play();
       if (this.oceanLoop && this.oceanId === null) this.oceanId = this.oceanLoop.play();
       if (this.flutterLoop && this.flutterId === null) this.flutterId = this.flutterLoop.play();
@@ -67,6 +65,11 @@ export class AudioEngine {
     } catch {
       // Ignore audio errors in headless environments without audio device
     }
+    this.onUnlocked?.();
+  }
+
+  setUnlockListener(listener: () => void): void {
+    this.onUnlocked = listener;
   }
 
   setMuted(muted: boolean): void {
