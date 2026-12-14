@@ -137,6 +137,29 @@
       width: 100%;
     }
 
+    /* Clean flight mode: score + Pause + Show UI only */
+    #ui-layer.hud-clean .hud-actions,
+    #ui-layer.hud-clean .hud-bottom,
+    #ui-layer.hud-clean .hud-middle,
+    #ui-layer.hud-clean .controls-hint,
+    #ui-layer.hud-clean .wind-pill,
+    #ui-layer.hud-clean .hud-telemetry .stat-block:not(.stat-score) {
+      display: none !important;
+    }
+
+    #ui-layer.hud-clean .hud-telemetry {
+      max-width: 160px;
+      padding: 6px 10px;
+    }
+
+    #ui-layer.hud-clean .hud-center-banner {
+      pointer-events: none;
+    }
+
+    #ui-layer.hud-clean .hud-center-banner .alert-pill {
+      pointer-events: auto;
+    }
+
     .hud-card {
       background: rgba(252, 247, 236, 0.90);
       border: 2px solid rgba(68, 53, 39, 0.42);
@@ -276,7 +299,23 @@
       pointer-events: auto;
       flex-wrap: wrap;
       justify-content: flex-end;
-      max-width: min(520px, 58vw);
+      max-width: min(420px, 48vw);
+      padding-right: 2px;
+    }
+
+    .hud-fly-chrome {
+      position: fixed;
+      top: clamp(10px, 1.8vh, 18px);
+      right: clamp(10px, 1.8vw, 18px);
+      z-index: 40;
+      display: none;
+      align-items: center;
+      gap: 8px;
+      pointer-events: auto;
+    }
+
+    .hud-fly-chrome.visible {
+      display: inline-flex;
     }
 
     .btn-craft {
@@ -316,45 +355,49 @@
       box-shadow: 0 4px 14px rgba(20, 108, 76, 0.34);
     }
 
-    /* Large always-visible Pause control while flying */
-    #btn-pause-fab {
-      position: fixed;
-      top: clamp(12px, 2.2vh, 22px);
-      right: clamp(12px, 2vw, 22px);
-      z-index: 40;
+    /* Always-available Pause + Hide/Show UI while flying */
+    #btn-pause-fab,
+    #btn-ui-chrome {
       pointer-events: auto;
-      display: none;
+      display: inline-flex;
       align-items: center;
       justify-content: center;
-      gap: 8px;
-      min-width: 118px;
-      min-height: 48px;
-      padding: 10px 18px;
+      gap: 6px;
+      min-height: 44px;
+      padding: 9px 14px;
       border-radius: 14px;
       border: 2.5px solid #fff3dc;
-      background: linear-gradient(180deg, #e25a3a 0%, #c4432b 100%);
       color: #fffaf2;
       font-family: 'VarelaUI', sans-serif;
-      font-size: 16px;
+      font-size: 14px;
       font-weight: 800;
-      letter-spacing: 0.08em;
+      letter-spacing: 0.06em;
       text-transform: uppercase;
       cursor: pointer;
       box-shadow: 0 8px 24px rgba(34, 42, 48, 0.35), inset 0 1px 0 rgba(255, 255, 255, 0.35);
       transition: transform 0.12s ease, filter 0.15s ease, background 0.15s ease;
     }
 
-    #btn-pause-fab:hover {
+    #btn-pause-fab {
+      min-width: 108px;
+      background: linear-gradient(180deg, #e25a3a 0%, #c4432b 100%);
+    }
+
+    #btn-ui-chrome {
+      min-width: 96px;
+      background: linear-gradient(180deg, #2f6f8a 0%, #1f5368 100%);
+      border-color: #d7f0f8;
+    }
+
+    #btn-pause-fab:hover,
+    #btn-ui-chrome:hover {
       filter: brightness(1.06);
       transform: translateY(-1px);
     }
 
-    #btn-pause-fab:active {
+    #btn-pause-fab:active,
+    #btn-ui-chrome:active {
       transform: translateY(1px);
-    }
-
-    #btn-pause-fab.visible {
-      display: inline-flex;
     }
 
     #btn-pause-fab.is-paused {
@@ -362,7 +405,13 @@
       border-color: #e8fff4;
     }
 
-    #btn-pause-fab .pause-fab-esc {
+    #btn-ui-chrome.is-clean {
+      background: linear-gradient(180deg, #c48a2b 0%, #9a6818 100%);
+      border-color: #ffe9b8;
+    }
+
+    #btn-pause-fab .pause-fab-esc,
+    #btn-ui-chrome .ui-chrome-hint {
       font-size: 10px;
       font-weight: 700;
       letter-spacing: 0.04em;
@@ -1753,6 +1802,47 @@
       transform: translateY(-1px);
     }
 
+    @media (max-width: 900px) {
+      .hud-top {
+        flex-direction: column;
+        align-items: stretch;
+        gap: 8px;
+        padding-right: 0;
+        max-width: calc(100% - 8px);
+      }
+      .hud-telemetry {
+        max-width: calc(100% - 210px);
+      }
+      .hud-center-banner {
+        max-width: 100%;
+        order: 3;
+      }
+      .hud-actions {
+        max-width: 100%;
+        justify-content: flex-start;
+        flex-wrap: nowrap;
+        overflow-x: auto;
+        -webkit-overflow-scrolling: touch;
+        padding-bottom: 2px;
+        padding-right: 210px;
+        order: 2;
+      }
+      .hud-fly-chrome {
+        top: 8px;
+        right: 8px;
+        gap: 6px;
+      }
+      #btn-pause-fab,
+      #btn-ui-chrome {
+        min-height: 42px;
+        padding: 8px 11px;
+        font-size: 12.5px;
+        min-width: 0;
+      }
+      #btn-pause-fab {
+        min-width: 92px;
+      }
+    }
     @media (max-width: 760px) {
       .hud-telemetry {
         gap: 8px;
@@ -1763,9 +1853,22 @@
       .combos-panel {
         width: min(232px, 84vw);
       }
+      #ui-layer.hud-clean .hud-telemetry {
+        max-width: 140px;
+      }
     }
     @media (max-width: 520px) {
       .controls-hint {
+        display: none;
+      }
+      .hud-telemetry {
+        max-width: calc(100% - 188px);
+      }
+      .hud-actions {
+        padding-right: 188px;
+      }
+      #btn-pause-fab .pause-fab-esc,
+      #btn-ui-chrome .ui-chrome-hint {
         display: none;
       }
     }
@@ -1847,7 +1950,7 @@
     <div id="ui-layer">
       <div class="hud-top">
         <div class="hud-card hud-telemetry" id="hud-telemetry">
-          <div class="stat-block">
+          <div class="stat-block stat-score">
             <span class="stat-label">Score</span>
             <div class="stat-value-row">
               <span class="stat-value" id="hud-score">0</span>
@@ -1894,8 +1997,8 @@
           </div>
         </div>
 
-        <div class="hud-actions">
-          <button class="btn-craft btn-pause-primary" id="btn-pause" type="button" title="Pause flight [Esc]">⏸ Pause</button>
+        <div class="hud-actions" id="hud-actions">
+          <button class="btn-craft" id="btn-hide-ui" type="button" title="Clear buttons for a clean flight view">Hide UI</button>
           <button class="btn-craft" id="btn-leaderboard-top" type="button" title="View shared leaderboard">Leaderboard</button>
           <button class="btn-craft" id="btn-controls-top" type="button" title="All controls and tricks">Controls &amp; Tricks</button>
           <button class="btn-craft" id="btn-settings" type="button" title="Open Settings [Tab]">Settings</button>
@@ -2219,9 +2322,16 @@
             <div class="controls-trick-row">
               <div>
                 <span class="controls-trick-name">Pause</span>
-                <span class="controls-trick-desc">Freezes flight. Big Pause button (top-right) or Esc.</span>
+                <span class="controls-trick-desc">Freezes flight. Top-right Pause button or Esc.</span>
               </div>
               <div class="controls-trick-keys"><kbd>Esc</kbd> • on-screen Pause</div>
+            </div>
+            <div class="controls-trick-row">
+              <div>
+                <span class="controls-trick-name">Hide / Show UI</span>
+                <span class="controls-trick-desc">Clears menus for mobile flying. Leaves Score, Pause, and Show UI.</span>
+              </div>
+              <div class="controls-trick-keys">Hide UI / Show UI</div>
             </div>
             <div class="controls-trick-row">
               <div>
@@ -2455,12 +2565,18 @@
     </div>
   </div>
 
-  <button id="btn-pause-fab" type="button" title="Pause flight [Esc]" aria-label="Pause">
-    <span>⏸ Pause</span>
-    <span class="pause-fab-esc">Esc</span>
-  </button>
+  <div class="hud-fly-chrome" id="hud-fly-chrome" aria-label="Flight controls">
+    <button id="btn-pause-fab" type="button" title="Pause flight [Esc]" aria-label="Pause">
+      <span>⏸ Pause</span>
+      <span class="pause-fab-esc">Esc</span>
+    </button>
+    <button id="btn-ui-chrome" type="button" title="Hide or show flight buttons" aria-label="Hide UI">
+      <span id="btn-ui-chrome-label">Hide UI</span>
+      <span class="ui-chrome-hint">Clean</span>
+    </button>
+  </div>
 
   <input class="music-file-input" id="music-file-input" type="file" accept=".mp3,.wav,.ogg,audio/mpeg,audio/wav,audio/ogg" tabindex="-1" aria-hidden="true">
-  <script type="module" src="dist/bundle.js?v=20261214-menus"></script>
+  <script type="module" src="dist/bundle.js?v=20261214-cleanui"></script>
 </body>
 </html>

@@ -9295,10 +9295,17 @@ var HudOverlay = class {
   profileTab = "account";
   reopenPauseAfterModal = false;
   closingForSwitch = false;
+  hudChromeHidden = false;
   combosOpen;
   activePilotCallsign = "SkyPilot";
   lastRunWasNewBest = false;
   callbacks;
+  hudChromeStorageKey = "pilotkite-hud-chrome-hidden";
+  uiLayer = document.getElementById("ui-layer");
+  hudFlyChrome = document.getElementById("hud-fly-chrome");
+  btnUiChrome = document.getElementById("btn-ui-chrome");
+  btnUiChromeLabel = document.getElementById("btn-ui-chrome-label");
+  btnHideUi = document.getElementById("btn-hide-ui");
   titleOverlay = document.getElementById("title-overlay");
   gameoverOverlay = document.getElementById("gameover-overlay");
   settingsOverlay = document.getElementById("settings-overlay");
@@ -9466,6 +9473,7 @@ var HudOverlay = class {
     this.settings = { ...initialSettings };
     this.callbacks = callbacks;
     this.combosOpen = window.innerWidth >= 600;
+    this.hudChromeHidden = this.loadHudChromePreference();
     this.renderLevelCards(this.titleLevelGrid);
     this.renderLengthCards(this.titleLengthGrid);
     this.renderLengthCards(this.gameoverLengthGrid);
@@ -9475,6 +9483,7 @@ var HudOverlay = class {
     this.syncSettingsControls();
     this.syncControlsGuide();
     this.syncCombosButton();
+    this.syncHudChrome();
     this.bindMusicControls();
     this.bindAllSoundControls();
     this.btnModeRegular.addEventListener("click", () => {
@@ -9532,6 +9541,8 @@ var HudOverlay = class {
       });
     });
     this.btnPauseFab?.addEventListener("click", () => this.togglePause());
+    this.btnUiChrome?.addEventListener("click", () => this.toggleHudChrome());
+    this.btnHideUi?.addEventListener("click", () => this.setHudChromeHidden(true));
     this.btnPauseControls?.addEventListener("click", () => {
       this.reopenPauseAfterModal = true;
       this.setControlsOpen(true);
@@ -9614,7 +9625,7 @@ var HudOverlay = class {
       this.setProfileOpen(false);
       this.callbacks.onOpenSetup();
     });
-    this.btnPause.addEventListener("click", () => this.togglePause());
+    this.btnPause?.addEventListener("click", () => this.togglePause());
     this.btnSettings.addEventListener("click", () => this.toggleSettings());
     this.btnMute.addEventListener("click", () => this.callbacks.onToggleMute());
     this.btnRescueInline.addEventListener("click", () => this.callbacks.onDeployDrone());
@@ -9743,10 +9754,55 @@ var HudOverlay = class {
   isAnyModalOpen() {
     return this.settingsOpen || this.profileOpen || this.pauseOpen || this.controlsOpen;
   }
+  loadHudChromePreference() {
+    try {
+      const saved = localStorage.getItem(this.hudChromeStorageKey);
+      if (saved === "1") return true;
+      if (saved === "0") return false;
+    } catch {
+    }
+    return window.innerWidth <= 900 || "ontouchstart" in window && window.innerWidth <= 1100;
+  }
+  persistHudChromePreference() {
+    try {
+      localStorage.setItem(this.hudChromeStorageKey, this.hudChromeHidden ? "1" : "0");
+    } catch {
+    }
+  }
+  setHudChromeHidden(hidden) {
+    this.hudChromeHidden = hidden;
+    this.persistHudChromePreference();
+    this.syncHudChrome();
+    if (hidden) {
+      this.setCombosOpen(false);
+      this.showToast("Clean view on \u2014 tap Show UI anytime", "info");
+    } else {
+      this.showToast("All flight buttons restored", "info");
+    }
+  }
+  toggleHudChrome() {
+    this.setHudChromeHidden(!this.hudChromeHidden);
+  }
+  syncHudChrome() {
+    this.uiLayer?.classList.toggle("hud-clean", this.hudChromeHidden);
+    this.btnUiChrome?.classList.toggle("is-clean", this.hudChromeHidden);
+    if (this.btnUiChromeLabel) {
+      this.btnUiChromeLabel.textContent = this.hudChromeHidden ? "Show UI" : "Hide UI";
+    }
+    if (this.btnUiChrome) {
+      this.btnUiChrome.title = this.hudChromeHidden ? "Bring all flight buttons back" : "Clear buttons for a clean flight view";
+      this.btnUiChrome.setAttribute("aria-label", this.hudChromeHidden ? "Show UI" : "Hide UI");
+    }
+    if (this.btnHideUi) {
+      this.btnHideUi.textContent = "Hide UI";
+    }
+  }
   syncPauseButtons() {
     const open = this.pauseOpen;
-    this.btnPause.textContent = open ? "\u25B6 Resume" : "\u23F8 Pause";
-    this.btnPause.classList.toggle("is-paused", open);
+    if (this.btnPause) {
+      this.btnPause.textContent = open ? "\u25B6 Resume" : "\u23F8 Pause";
+      this.btnPause.classList.toggle("is-paused", open);
+    }
     if (this.btnPauseFab) {
       this.btnPauseFab.classList.toggle("is-paused", open);
       const label = this.btnPauseFab.querySelector("span:not(.pause-fab-esc)");
@@ -10505,23 +10561,28 @@ var HudOverlay = class {
     }
     this.titleOverlay.classList.toggle("hidden", t.screen !== "title" || anyModal);
     this.gameoverOverlay.classList.toggle("hidden", t.screen !== "gameover" || anyModal);
-    this.combosPanel.classList.toggle("hidden", !isPlaying || anyModal || !this.combosOpen);
+    this.combosPanel.classList.toggle(
+      "hidden",
+      !isPlaying || anyModal || this.hudChromeHidden || !this.combosOpen
+    );
     this.hudTelemetry.style.visibility = t.screen === "title" ? "hidden" : "visible";
-    this.hudBottom.style.visibility = isPlaying ? "visible" : "hidden";
+    this.hudBottom.style.visibility = isPlaying && !this.hudChromeHidden ? "visible" : "hidden";
     this.hudProgressiveBar.classList.toggle("visible", isPlaying && isProg && !anyModal);
-    this.btnPilotTop.style.display = isPlaying ? "inline-block" : "none";
-    if (this.btnLeaderboardTop) this.btnLeaderboardTop.style.display = isPlaying ? "inline-block" : "none";
-    if (this.btnControlsTop) this.btnControlsTop.style.display = isPlaying ? "inline-block" : "none";
-    this.btnLocation.style.display = isPlaying && !isProg ? "inline-block" : "none";
-    this.btnSetup.style.display = isPlaying ? "inline-block" : "none";
-    this.btnResetLaunch.style.display = isPlaying ? "inline-block" : "none";
+    const showActionBtns = isPlaying && !this.hudChromeHidden;
+    this.btnPilotTop.style.display = showActionBtns ? "inline-block" : "none";
+    if (this.btnLeaderboardTop) this.btnLeaderboardTop.style.display = showActionBtns ? "inline-block" : "none";
+    if (this.btnControlsTop) this.btnControlsTop.style.display = showActionBtns ? "inline-block" : "none";
+    if (this.btnHideUi) this.btnHideUi.style.display = showActionBtns ? "inline-block" : "none";
+    this.btnLocation.style.display = showActionBtns && !isProg ? "inline-block" : "none";
+    this.btnSetup.style.display = showActionBtns ? "inline-block" : "none";
+    this.btnResetLaunch.style.display = showActionBtns ? "inline-block" : "none";
     this.btnResetLaunch.textContent = isProg ? "Retry [R]" : "Reset [R]";
-    this.btnCombos.style.display = isPlaying ? "inline-block" : "none";
-    this.btnDroneTop.style.display = isPlaying ? "inline-block" : "none";
-    this.btnPause.style.display = isPlaying ? "inline-block" : "none";
-    this.btnSettings.style.display = isPlaying ? "inline-block" : "none";
-    this.btnMute.style.display = isPlaying ? "inline-block" : "none";
-    this.btnPauseFab?.classList.toggle(
+    this.btnCombos.style.display = showActionBtns ? "inline-block" : "none";
+    this.btnDroneTop.style.display = showActionBtns ? "inline-block" : "none";
+    if (this.btnPause) this.btnPause.style.display = showActionBtns ? "inline-block" : "none";
+    this.btnSettings.style.display = showActionBtns ? "inline-block" : "none";
+    this.btnMute.style.display = showActionBtns ? "inline-block" : "none";
+    this.hudFlyChrome?.classList.toggle(
       "visible",
       isPlaying && (!anyModal || this.pauseOpen)
     );
